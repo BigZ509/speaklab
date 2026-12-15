@@ -9,6 +9,19 @@ transcription backend. An inventory is not an accuracy evaluation.
 - `scripts/` — local research and evaluation tools.
 - `results/` — generated outputs; directories ending in `-local` are ignored.
 
+## SL-05 annotation protocol
+
+- [Annotation guidelines v1.0](annotation_guidelines.md) defines event labels,
+  scoring and review rules.
+- [Blind calibration exercise](calibration-exercise.md) is completed
+  independently before opening the [answer key](calibration-answer-key.md).
+- [Disagreement record](calibration-disagreements.md) preserves both reviews
+  and adjudication.
+
+The exercise is synthetic text for rule calibration. It does not replace the
+five-example listening calibration. Keep real clip IDs and detailed notes in
+the approved local workspace, never in Git.
+
 Keep each manifest's audio identifier aligned with its local file in `datasets/`.
 
 ## SL-03 offline corpus inventory
