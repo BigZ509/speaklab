@@ -59,6 +59,114 @@ python3 -m unittest discover -s benchmarks/scripts -p 'test_eval_speech.py'
 Synthetic results check scorer behavior only; they are not an ASR accuracy
 claim.
 
+Predictions marked `"transcript_only": true` (raw ASR output with no filler
+classifier, such as SL-13 exports) are scored for WER only. Their event metrics
+are reported as `not_evaluated`, because an empty event list is not "zero
+fillers detected".
+
+## SL-13 ASR batch runner
+
+[`scripts/asr_batch_runner.py`](scripts/asr_batch_runner.py) runs one ASR
+condition over a set of clips, repeatably and within a budget. It is
+**offline by default** and has no way to reach the production API.
+
+It records **transcripts and word timings only**. Filler classification is a
+separate, versioned step, so ASR errors and classification errors can be
+measured apart (SL-11).
+
+```bash
+# Synthetic fixture: no network, no cost. Rerunning skips finished clips.
+python3 benchmarks/scripts/asr_batch_runner.py run --fixture v1
+
+# Transcript-only predictions for the SL-08 harness (written inside the run folder)
+python3 benchmarks/scripts/asr_batch_runner.py export-sl08 \
+  --run-dir benchmarks/results/<run-id>-local
+
+# Check inputs and preview the cost for a backend run; nothing is sent
+python3 benchmarks/scripts/asr_batch_runner.py run \
+  --config <private-config.json> --manifest <private-manifest.json> --estimate-only
+```
+
+**Inputs.** A config (see
+[`fixtures/asr/example-backend-config.json`](fixtures/asr/example-backend-config.json))
+pins the condition, adapter, backend revision, model, preprocessing, settings,
+pricing and limits. A private manifest (see
+[`fixtures/asr/example-manifest.json`](fixtures/asr/example-manifest.json); keep
+the filled-in copy under the git-ignored `datasets/`) maps each clip alias to a
+local file and its SHA-256. WAV durations are measured from the file. Other
+formats need a hash-matched inventory duration, and clips whose length can't be
+established are refused.
+
+**Results** go to `results/<run-id>-local/` (git-ignored, owner-only files):
+
+| File | Contents |
+|---|---|
+| `run.json` | Immutable provenance: runner version, config identity, clip aliases, hashes and durations |
+| `attempts.jsonl` | Each attempt is recorded before it is sent, then its outcome: status, failure category, HTTP status, latency |
+| `clips/<alias>.json` | The cleaned `{text, words}`, or a failure category |
+| `summary.json` | Coverage, failure categories, attempts (including possibly billed), latency p50/p95, cost estimate |
+
+The run ID is derived from the inputs. The same config and manifest resume the
+same run, and any change starts a new one. On resume:
+
+- clips that already succeeded are skipped
+- failed clips are resubmitted only with `--retry-failed`
+- timed-out or interrupted clips (which may have been billed) only with `--retry-uncertain`
+
+Only one process can write to a run at a time. Logs contain aliases, statuses,
+categories and timings only: never transcripts, paths, filenames or keys.
+
+**Failure categories:**
+
+| Category | When | Handling |
+|---|---|---|
+| `invalid_input` | Missing file, hash or duration mismatch | Rejected before sending |
+| `connect_error` | Connection refused, DNS | Nothing sent; retried up to `max_retries` |
+| `rate_limited` | 429 | Retried after `Retry-After` (at most 30 s) |
+| `timeout`, `connection_lost` | No answer after sending | Uncertain, possibly billed; needs `--retry-uncertain` |
+| `backend_5xx` | 5xx | Failed, possibly billed; not retried automatically |
+| `client_error` | Other 4xx | Fix the input |
+| `contract_error` | Invalid JSON or response shape | Failed |
+| `auth_error`, `redirect_refused`, `tls_error` | 401/403, any redirect, TLS failure | The whole run stops |
+
+**Cost.** Before anything is sent, the runner estimates a nominal cost (one
+pass) and a worst case. The worst case counts every runner retry multiplied by
+the backend's own OpenAI SDK retries (2 by default), plus attempts already made
+when resuming. For example, three 30-second clips at $0.006 per minute come to
+$0.009 nominal and $0.027 worst case. These are estimates, not a billing
+guarantee.
+
+The run is refused if the worst case exceeds the config cap or the
+`--max-cost-usd` value, whichever is lower. Clip count, total duration and byte
+limits are hard limits that no flag overrides. Requests are sent one at a time,
+with no runner retries by default.
+
+**Live runs are locked** until every one of these is true. The preflight lists
+whatever is missing:
+
+1. `contract_version` names the verified #9 contract (`pending-*` is refused).
+2. `endpoint` is a local backend (`127.0.0.1`, `::1` or `localhost`) with path
+   `/transcribe`. A staging host must be added to `APPROVED_STAGING_HOSTS` once
+   a dedicated research backend exists. Proxies and redirects are never used.
+3. That backend runs with **research credentials** (a separate OpenAI project)
+   and the sanitised logging from #33. The runner can't check this; it is the
+   operator's responsibility.
+4. `pricing` has a source and was checked within 90 days.
+5. For real recordings, `processing_rights` records who confirmed that the
+   corpus terms allow sending audio to a third-party transcription provider,
+   and when.
+6. The command includes `--execute --max-cost-usd <cap>`.
+
+A direct OpenAI adapter (needed for #17's prompted condition) is deliberately
+not included yet. If #17 adds one, run an unprompted direct control so the
+effect of the prompt isn't confused with the change of transport.
+
+Test with:
+
+```bash
+python3 -m unittest discover -s benchmarks/scripts -p 'test_asr_batch_runner.py'
+```
+
 ## SL-03 offline corpus inventory
 
 ```bash

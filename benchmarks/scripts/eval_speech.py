@@ -45,6 +45,11 @@ SCORED = ["FILLED_PAUSE", "REPETITION", "RESTART", "DISCOURSE_MARKER", "CONTEXTU
 REPAIRS = {"REPETITION", "RESTART"}  # multiword repairs may also match by span overlap
 GOLD_LABELS = set(SCORED) | {"NORMAL_WORD", "UNCLEAR", "SILENCE"}
 UNDEFINED = "undefined"
+NOT_EVALUATED = {
+    "status": "not_evaluated",
+    "reason": "transcript-only predictions (ASR output without a filler classifier); "
+              "empty event lists are not zero detections",
+}
 
 _APOSTROPHES = "‘’‛ʼ′＇`"
 _HYPHENS = "‐‑‒−﹣－"
@@ -495,6 +500,13 @@ def load_inputs(gold, predictions):
     system = predictions.get("system")
     if system is not None and not isinstance(system, str):
         errors.append("predictions: system must be a string")
+    transcript_only = predictions.get("transcript_only", False)
+    if not isinstance(transcript_only, bool):
+        errors.append("predictions: transcript_only must be true or false")
+    elif transcript_only:
+        for alias, clip in clips.items():
+            if clip["prediction"] is not None and clip["prediction"]["events"]:
+                errors.append(f"prediction clip {alias}: transcript_only predictions must not contain events")
     if errors:
         raise EvalInputError("\n".join(errors))
     return [clips[alias] for alias in sorted(clips)], system or "unspecified"
@@ -504,8 +516,13 @@ def load_inputs(gold, predictions):
 
 def evaluate(gold, predictions, collar_ms=DEFAULT_COLLAR_MS,
              unclear_buffer_ms=DEFAULT_UNCLEAR_BUFFER_MS):
-    """Score all clips; returns (per_clip_results, summary)."""
+    """Score all clips; returns (per_clip_results, summary).
+
+    Predictions marked `"transcript_only": true` (raw ASR output with no filler
+    classifier) are scored for WER only; event metrics are reported as not evaluated.
+    """
     clips, system = load_inputs(gold, predictions)
+    transcript_only = predictions.get("transcript_only") is True
     results, excluded = [], []
     for clip in clips:
         if clip["annotation_status"] != "complete":
@@ -516,17 +533,19 @@ def evaluate(gold, predictions, collar_ms=DEFAULT_COLLAR_MS,
         pred = clip["prediction"]
         result = {"clip_alias": clip["clip_alias"], "status": "scored", "exclusion_reason": ""}
         result["transcript"] = score_transcript(clip["reference_segments"], pred["hypothesis_transcript"])
-        result["events"] = score_events(clip["events"], pred["events"], collar_ms, unclear_buffer_ms)
+        result["events"] = (None if transcript_only
+                            else score_events(clip["events"], pred["events"], collar_ms, unclear_buffer_ms))
         results.append(result)
     scored = [r for r in results if r["status"] == "scored"]
-    return results, _summarize(scored, excluded, len(clips), system, collar_ms, unclear_buffer_ms)
+    summary = _summarize(scored, excluded, len(clips), system, collar_ms, unclear_buffer_ms, transcript_only)
+    return results, summary
 
 
 def _sum(items, key):
     return sum(item[key] for item in items)
 
 
-def _summarize(scored, excluded, total, system, collar_ms, unclear_buffer_ms):
+def _summarize(scored, excluded, total, system, collar_ms, unclear_buffer_ms, transcript_only=False):
     wer = {}
     for kind in ("verbatim", "content"):
         parts = [r["transcript"][kind] for r in scored]
@@ -540,6 +559,46 @@ def _summarize(scored, excluded, total, system, collar_ms, unclear_buffer_ms):
     wer["unclear_ref_spans"] = sum(r["transcript"]["unclear_ref_spans"] for r in scored)
     wer["unclear_hyp_tokens_excluded"] = sum(r["transcript"]["unclear_hyp_tokens_excluded"] for r in scored)
 
+    summary = {
+        "harness": {"name": HARNESS_NAME, "version": HARNESS_VERSION},
+        "config": _config_summary(collar_ms, unclear_buffer_ms),
+        "system": system,
+        "transcript_only": transcript_only,
+        "clips": {"total": total, "scored": len(scored), "excluded": excluded},
+        "wer": wer,
+    }
+    if transcript_only:
+        summary.update({
+            "events": NOT_EVALUATED,
+            "filled_pause_count": NOT_EVALUATED,
+            "filled_pause_errors": NOT_EVALUATED,
+            "exclusions": {
+                "clips_not_complete": len(excluded),
+                "unclear_hyp_tokens_excluded_from_wer": wer["unclear_hyp_tokens_excluded"],
+            },
+        })
+        return summary
+    summary.update(_event_summary(scored, excluded, wer))
+    return summary
+
+
+def _config_summary(collar_ms, unclear_buffer_ms):
+    return {
+        "guideline_version": GUIDELINE_VERSION,
+        "collar_ms": collar_ms,
+        "unclear_buffer_ms": unclear_buffer_ms,
+        "headline_category": HEADLINE,
+        "wer_alignment": "Levenshtein, unit costs; UNCLEAR reference segment is a zero-cost "
+                         "wildcard; backtrace ties prefer wildcard absorption, match/sub, deletion, "
+                         "then insertion",
+        "event_matching": "one-to-one within category; eligible if midpoint distance <= collar "
+                          "or (REPETITION/RESTART) spans overlap; maximize matches, then "
+                          "minimize total midpoint error",
+        "undefined_value": "null (zero denominator; raw counts shown)",
+    }
+
+
+def _event_summary(scored, excluded, wer):
     by_category = {}
     for cat in SCORED:
         parts = [r["events"]["categories"][cat] for r in scored]
@@ -567,23 +626,6 @@ def _summarize(scored, excluded, total, system, collar_ms, unclear_buffer_ms):
                         for key in ("unclear_spans_known_time", "unclear_spans_unknown_time",
                                     "gold_events_masked", "pred_events_masked")}
     return {
-        "harness": {"name": HARNESS_NAME, "version": HARNESS_VERSION},
-        "config": {
-            "guideline_version": GUIDELINE_VERSION,
-            "collar_ms": collar_ms,
-            "unclear_buffer_ms": unclear_buffer_ms,
-            "headline_category": HEADLINE,
-            "wer_alignment": "Levenshtein, unit costs; UNCLEAR reference segment is a zero-cost "
-                             "wildcard; backtrace ties prefer wildcard absorption, match/sub, deletion, "
-                             "then insertion",
-            "event_matching": "one-to-one within category; eligible if midpoint distance <= collar "
-                              "or (REPETITION/RESTART) spans overlap; maximize matches, then "
-                              "minimize total midpoint error",
-            "undefined_value": "null (zero denominator; raw counts shown)",
-        },
-        "system": system,
-        "clips": {"total": total, "scored": len(scored), "excluded": excluded},
-        "wer": wer,
         "events": by_category,
         "filled_pause_count": {
             "mae": _ratio(sum(errors), len(errors)),
@@ -652,6 +694,8 @@ def csv_row(result):
             row[f"{kind}_{key}"] = fmt(transcript[kind][key])
     row["unclear_ref_spans"] = transcript["unclear_ref_spans"]
     row["unclear_hyp_tokens_excluded"] = transcript["unclear_hyp_tokens_excluded"]
+    if events is None:  # transcript-only: event columns stay blank
+        return row
     headline = events["categories"][HEADLINE]
     for key in ("tp", "fp", "fn", "precision", "recall", "f1", "ref_count", "pred_count",
                 "ref_unknown_time", "pred_unknown_time"):
@@ -681,7 +725,6 @@ def write_outputs(results, summary, output_dir):
 
 def format_summary(summary):
     cfg, clips, wer = summary["config"], summary["clips"], summary["wer"]
-    fp, count = summary["events"][HEADLINE], summary["filled_pause_count"]
     reasons = {}
     for item in clips["excluded"]:
         reasons[item["reason"]] = reasons.get(item["reason"], 0) + 1
@@ -696,6 +739,10 @@ def format_summary(summary):
         lines.append(f"{kind.capitalize()} WER: {fmt(part['wer'])} "
                      f"({part['errors']}/{part['ref_tokens']}; S={part['substitutions']} "
                      f"D={part['deletions']} I={part['insertions']})")
+    if summary.get("transcript_only"):
+        lines.append("Filler events: not evaluated (transcript-only predictions, no filler classifier)")
+        return "\n".join(lines)
+    fp, count = summary["events"][HEADLINE], summary["filled_pause_count"]
     lines.append(f"FILLED_PAUSE: TP={fp['tp']} FP={fp['fp']} FN={fp['fn']} P={fmt(fp['precision'])} "
                  f"R={fmt(fp['recall'])} F1={fmt(fp['f1'])}")
     lines.append(f"Filled-pause count MAE: {fmt(count['mae'])} over {count['denominator_clips']} clips")

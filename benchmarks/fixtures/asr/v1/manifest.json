@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "clips": [
+    { "clip_alias": "fx-clean", "synthetic_audio": { "duration_ms": 1500, "tone_hz": 330 } },
+    { "clip_alias": "fx-fillers", "synthetic_audio": { "duration_ms": 2000, "tone_hz": 440 } },
+    { "clip_alias": "fx-empty", "synthetic_audio": { "duration_ms": 1000, "tone_hz": 550 } }
+  ]
+}
