@@ -1,0 +1,4 @@
+clip_alias,reviewer_alias,segment_index,text,label,event_id
+clip-a,adjudicated,1,"Um,",FILLED_PAUSE,g-1
+clip-a,adjudicated,2,"I— I mean, “we’ll restart”—actually we redesigned it.",,
+clip-b,adjudicated,1,That works for me.,,
