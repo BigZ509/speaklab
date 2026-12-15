@@ -1,6 +1,7 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AnalysisResultView } from './analysis-result-view';
 import { AttemptComparisonTable } from './attempt-comparison-table';
+import type { EvidencePlaybackView } from './evidence/evidence-panel';
 import type { AttemptComparison, InterviewSession, SessionAudio } from './session-history';
 import { practiceTokens as t } from './tokens';
 
@@ -13,7 +14,8 @@ export type SessionDetailState =
       session: InterviewSession;
       audio: SessionAudio;
       comparison: AttemptComparison;
-      onPlay: () => void;
+      /** Drives both the Play recording button and the evidence panel. */
+      playback: EvidencePlaybackView;
       onRepeat: () => void;
       onDelete: () => void;
     };
@@ -52,7 +54,7 @@ export function SessionDetailView({ state }: { state: SessionDetailState }) {
     );
   }
 
-  const { session, audio, comparison, onPlay, onRepeat, onDelete } = state;
+  const { session, audio, comparison, playback, onRepeat, onDelete } = state;
 
   return (
     <>
@@ -60,16 +62,14 @@ export function SessionDetailView({ state }: { state: SessionDetailState }) {
         <Text style={styles.questionText}>{session.questionText}</Text>
         <Text style={styles.muted}>{new Date(session.recordedAt).toLocaleString()}</Text>
         {audio.status === 'available' ? (
-          <Pressable accessibilityRole="button" onPress={onPlay} style={styles.secondaryBtn}>
-            <Text style={styles.secondaryText}>Play recording</Text>
-          </Pressable>
+          <PlayRecordingButton playback={playback} />
         ) : (
           <Text style={styles.muted}>{AUDIO_UNAVAILABLE_COPY[audio.reason]}</Text>
         )}
       </View>
 
       <AttemptComparisonTable comparison={comparison} />
-      <AnalysisResultView result={session.analysis} />
+      <AnalysisResultView result={session.analysis} playback={playback} />
 
       <Pressable accessibilityRole="button" onPress={onRepeat} style={styles.primaryBtn}>
         <Text style={styles.primaryText}>Repeat this question</Text>
@@ -78,6 +78,23 @@ export function SessionDetailView({ state }: { state: SessionDetailState }) {
         <Text style={styles.deleteText}>Delete session</Text>
       </Pressable>
     </>
+  );
+}
+
+function PlayRecordingButton({ playback }: { playback: EvidencePlaybackView }) {
+  const ready = playback.status.status === 'ready' && playback.onPlayFromStart !== undefined;
+  return (
+    <View style={styles.playRow}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ disabled: !ready }}
+        disabled={!ready}
+        onPress={playback.onPlayFromStart}
+        style={[styles.secondaryBtn, !ready && styles.disabledBtn]}>
+        <Text style={styles.secondaryText}>Play recording</Text>
+      </Pressable>
+      {playback.status.status === 'loading' && <Text style={styles.muted}>Loading audio…</Text>}
+    </View>
   );
 }
 
@@ -118,6 +135,8 @@ const styles = StyleSheet.create({
     paddingVertical: t.spacing.xs,
   },
   secondaryText: { color: t.color.text, ...t.type.label },
+  disabledBtn: { opacity: 0.5 },
+  playRow: { alignItems: 'center', flexDirection: 'row', gap: t.spacing.sm },
   deleteBtn: {
     alignItems: 'center',
     borderColor: t.color.error,
