@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "note": "Copy into a git-ignored location (e.g. benchmarks/datasets/) before filling in. Never commit real paths, hashes of restricted audio, or source IDs.",
+  "clips": [
+    { "clip_alias": "clip-a", "path": "relative/or/absolute/path.wav", "sha256": "<64 hex characters>" },
+    {
+      "clip_alias": "clip-b",
+      "path": "relative/or/absolute/path.mp3",
+      "sha256": "<64 hex characters>",
+      "duration_ms": 30000,
+      "duration_source": "inventory"
+    }
+  ]
+}

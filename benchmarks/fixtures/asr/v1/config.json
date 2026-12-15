@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "condition": "fixture",
+  "adapter": "fixture",
+  "contract_version": "synthetic-v1",
+  "backend_revision": null,
+  "model": "synthetic-asr",
+  "model_version": null,
+  "preprocessing": "passthrough-v1",
+  "prompt": null,
+  "settings": { "response_format": "verbose_json", "timestamp_granularities": ["word"] },
+  "limits": {
+    "max_clips": 3,
+    "max_total_seconds": 10,
+    "max_bytes": 1000000,
+    "max_cost_usd": "0",
+    "max_retries": 0,
+    "concurrency": 1
+  }
+}

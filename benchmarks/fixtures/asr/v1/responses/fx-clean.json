@@ -1,0 +1,14 @@
+{
+  "http_status": 200,
+  "body": {
+    "text": "We shipped the smaller launch first.",
+    "words": [
+      { "word": "We", "start": 0.1, "end": 0.25 },
+      { "word": "shipped", "start": 0.25, "end": 0.6 },
+      { "word": "the", "start": 0.6, "end": 0.7 },
+      { "word": "smaller", "start": 0.7, "end": 1.0 },
+      { "word": "launch", "start": 1.0, "end": 1.25 },
+      { "word": "first.", "start": 1.25, "end": 1.45 }
+    ]
+  }
+}
