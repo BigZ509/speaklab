@@ -1,0 +1,42 @@
+{
+  "system": "synthetic-asr-demo",
+  "note": "Synthetic SL-08 demo predictions.",
+  "clips": [
+    {
+      "clip_alias": "clip-a",
+      "hypothesis_transcript": "um I owned the roll out and shipped it",
+      "events": [
+        {"event_id": "p-1", "start_ms": 1050, "end_ms": 1150, "time_status": "known", "label": "FILLED_PAUSE"},
+        {"event_id": "p-2", "start_ms": 5950, "end_ms": 6050, "time_status": "known", "label": "FILLED_PAUSE"}
+      ]
+    },
+    {
+      "clip_alias": "clip-b",
+      "hypothesis_transcript": "That works for me",
+      "events": []
+    },
+    {
+      "clip_alias": "clip-c",
+      "hypothesis_transcript": "I I like the team mumble mumble we shipped it",
+      "events": [
+        {"event_id": "p-1", "start_ms": 220, "end_ms": 380, "time_status": "known", "label": "REPETITION"},
+        {"event_id": "p-2", "start_ms": 2650, "end_ms": 2750, "time_status": "known", "label": "FILLED_PAUSE"},
+        {"event_id": "p-3", "start_ms": 4000, "end_ms": 4100, "time_status": "known", "label": "FILLED_PAUSE"}
+      ]
+    },
+    {
+      "clip_alias": "clip-d",
+      "hypothesis_transcript": "uh this clip is still being annotated",
+      "events": [
+        {"event_id": "p-1", "start_ms": 100, "end_ms": 200, "time_status": "known", "label": "FILLED_PAUSE"}
+      ]
+    },
+    {
+      "clip_alias": "clip-e",
+      "hypothesis_transcript": "uh",
+      "events": [
+        {"event_id": "p-1", "start_ms": 300, "end_ms": 400, "time_status": "known", "label": "FILLED_PAUSE"}
+      ]
+    }
+  ]
+}
