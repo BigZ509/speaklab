@@ -88,6 +88,83 @@ classifier, such as SL-13 exports) are scored for WER only. Their event metrics
 are reported as `not_evaluated`, because an empty event list is not "zero
 fillers detected".
 
+## SL-09 pilot gold-set tooling
+
+[`scripts/pilot_gold.py`](scripts/pilot_gold.py) prepares and packages the
+human-reviewed pilot (#16, split into #47, #48 and #49).
+**This is a targeted pilot, not a representative benchmark.** Everything it
+reads or writes about real recordings is private: outputs go only to folders
+named `*-local`, and speaker keys are used in memory only and never written.
+
+| Step | Command | Output (private) |
+|---|---|---|
+| Check capacity | `select --inventory <manifest.jsonl> --seed S --check-capacity` | Distinct eligible speakers per duration band (counts only) |
+| Select | `select --inventory … --seed S [--reserved ids.txt] --out-dir …-local` | `selection.json` |
+| Packets | `packets --selection … --clearance … --audio-root … --reviewers a,b --out-dir …-local` | One folder per reviewer |
+| Validate | `validate --clips … --events … --transcripts …` | Errors, or a valid count |
+| Agreement | `agree --review-a DIR --review-b DIR --out-dir …-local` | `agreement.json` (aggregate), `disagreements.csv` (for the adjudicator) |
+| Export | `export --selection … --review DIR [--review DIR …] --audio-root … --out-dir …-local` | Gold, SL-13 runner manifests and provenance for each split |
+
+**Selection.** Clips are drawn from the private SL-03 `manifest.jsonl`. Only
+regular, present, validated, unreported recordings with a duration, a speaker
+key and no exclusions qualify. The default is 30 clips from 30 distinct speaker
+keys: 20 held-out and 10 development, balanced across short, medium and long
+clips.
+
+- Held-out clips come from the source test split first. They never use textual
+  filler cues, and never come from a speaker listed in `--reserved` (the
+  calibration clips and earlier inspected material).
+- Development may fill up to half of each duration band with clips whose
+  reference shows a filler or repetition.
+- 10 clips are double-labelled; they are also the pause subset for #22.
+- 3 single-labelled clips are chosen for the random audit.
+- Aliases are random.
+
+**Packets** need a complete private clearance record (start from
+[`fixtures/pilot/clearance-template.json`](fixtures/pilot/clearance-template.json)).
+A second reviewer receiving copies requires `reviewer_device_copies_permitted`.
+The first reviewer gets every clip; the second gets only the double-labelled
+clips. Packets contain the aliased audio and empty `clips.csv`, `events.csv` and
+`transcripts.csv`, and never include recording IDs, the selection or audit flags.
+
+**Transcripts are audio-first and independent.** Each reviewer writes their own
+verbatim transcript as ordered segments
+([template](manifests/annotation-transcripts-template.csv),
+[demo](manifests/annotation-demo-transcripts.csv)). Each filled pause and each
+unclear region is its own segment, naming its event; `SILENCE` stays
+acoustic-only. The community reference is shown only after both submissions are
+frozen. `validate` runs the SL-07 checks plus segment order, completeness and
+transcript/event links.
+
+**Agreement** is measured before adjudication and is symmetric between the two
+reviewers:
+
+- matching is one-to-one within each category, using the SL-08 collar
+- both reviewers' unclear spans are masked from both sides
+- unknown-time events are counted but never matched on time
+- each category reports `2M / (A + B)` with its denominator, so small or
+  undefined values stay visible
+
+**Export.**
+
+- A single-review clip needs one complete review, including explicit
+  zero-event completion.
+- A double-review clip needs two complete independent reviews plus a complete
+  `adjudicated` review.
+- Anything else is refused, or with `--allow-incomplete` it is exported as
+  `in_progress`, which SL-08 skips.
+- Gold is checked against the SL-08 loader in memory.
+- The runner manifests reuse the same aliases, hashes and durations for every
+  ASR condition.
+
+Record protocol changes in [`pilot-protocol-changes.md`](pilot-protocol-changes.md)
+and write the report from [`pilot-report-template.md`](pilot-report-template.md).
+Test with:
+
+```bash
+python3 -m unittest discover -s benchmarks/scripts -p 'test_pilot_gold.py'
+```
+
 ## SL-13 ASR batch runner
 
 [`scripts/asr_batch_runner.py`](scripts/asr_batch_runner.py) runs one ASR

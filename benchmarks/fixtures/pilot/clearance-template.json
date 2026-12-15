@@ -1,0 +1,12 @@
+{
+  "_note": "Copy to a private, git-ignored location and fill in before making real packets. Never commit the filled-in record.",
+  "corpus_release": null,
+  "confirmed_by": null,
+  "confirmed_on": null,
+  "local_review_permitted": false,
+  "reviewer_access": null,
+  "reviewer_device_copies_permitted": false,
+  "derived_annotation_retention": null,
+  "deletion_owner": null,
+  "delete_by": null
+}

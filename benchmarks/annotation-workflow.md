@@ -115,3 +115,11 @@ python3 -m unittest discover -s benchmarks/scripts -p 'test_validate_annotations
 These checks establish file-format behavior only. They do not show that five
 real clips were reviewed, that rights were cleared, or that human calibration
 has taken place.
+
+## SL-09 pilot additions
+
+The SL-09 pilot adds an independent, audio-first verbatim transcript for each
+review (`transcripts.csv`), selection and packets prepared from a clearance
+record, symmetric agreement before adjudication, and export to SL-08 gold. See
+the [SL-09 section of the benchmarks README](README.md#sl-09-pilot-gold-set-tooling).
+The SL-07 clip and event formats are unchanged.

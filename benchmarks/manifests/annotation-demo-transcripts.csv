@@ -1,0 +1,8 @@
+clip_alias,reviewer_alias,segment_index,text,label,event_id
+clip-a,reviewer-a,1,"Um,",FILLED_PAUSE,a-1
+clip-a,reviewer-a,2,"I— I mean, “we’ll restart”—actually we redesigned it.",,
+clip-a,reviewer-a,3,[unclear],UNCLEAR,a-3
+clip-b,reviewer-a,1,That works for me.,,
+clip-a,reviewer-b,1,"Um,",FILLED_PAUSE,b-1
+clip-a,reviewer-b,2,"I— I mean, we redesigned it.",,
+clip-b,reviewer-b,1,That works for me.,,
