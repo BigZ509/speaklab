@@ -1,24 +1,22 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import useAudioRecording from '../../hooks/use-audio-recording';
-import { FeedbackSummary } from '@/components/practice/feedback-summary';
+import { AnalysisResultView } from '@/components/practice/analysis-result-view';
+import { mapLiveAnalysisResult } from '@/components/practice/analysis-result';
 import { PracticeSession } from '@/components/practice/practice-session';
 import { RecordingControl } from '@/components/practice/recording-control';
 import { RecordingReviewBar } from '@/components/practice/recording-review-bar';
-import { ResultsHeader } from '@/components/practice/results-header';
 import { SubmissionState } from '@/components/practice/submission-state';
-import { TranscriptPanel } from '@/components/practice/transcript-panel';
 import { practiceTokens } from '@/components/practice/tokens';
 
 export function RecordButton() {
   const { isRecording, startRecording, stopRecording, recordingAudio, replayRecording, submitRecording, transcriptText, isSubmitted, submissionStatus, submissionError, fillerResults, hasMicrophonePermission, recordingDurationSeconds } = useAudioRecording();
+  const analysisResult = mapLiveAnalysisResult(transcriptText ?? { text: '', words: [] }, fillerResults);
 
   return <SafeAreaView edges={['top']} style={styles.safe}>
     <ScrollView contentContainerStyle={styles.screen}>
       {isSubmitted ? <View style={styles.results}>
-        <ResultsHeader />
-        <FeedbackSummary fillerResults={fillerResults} />
-        <TranscriptPanel transcript={transcriptText?.text ?? ''} />
+        <AnalysisResultView result={analysisResult} />
         <Pressable accessibilityRole="button" accessibilityLabel="Practice again" onPress={startRecording} style={styles.again}>
           <Text style={styles.againText}>Practice again</Text>
         </Pressable>

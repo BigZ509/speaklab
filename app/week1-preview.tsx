@@ -1,19 +1,17 @@
 import { Redirect, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { FeedbackSummary } from '@/components/practice/feedback-summary';
+import { AnalysisResultView } from '@/components/practice/analysis-result-view';
+import { emptyAnalysisFixture, malformedAnalysisFixture, successfulAnalysisFixture } from '@/components/practice/analysis-result-fixtures';
 import { PracticeSession } from '@/components/practice/practice-session';
 import { RecordingControl } from '@/components/practice/recording-control';
 import { RecordingReviewBar } from '@/components/practice/recording-review-bar';
-import { ResultsHeader } from '@/components/practice/results-header';
 import { SubmissionState } from '@/components/practice/submission-state';
-import { TranscriptPanel } from '@/components/practice/transcript-panel';
 import { practiceTokens } from '@/components/practice/tokens';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-type PreviewState = 'idle' | 'recording' | 'recorded' | 'processing' | 'results' | 'empty' | 'error' | 'permission';
-const states: PreviewState[] = ['idle', 'recording', 'recorded', 'processing', 'results', 'empty', 'error', 'permission'];
-const fixtures = new Map([['um', [{}, {}]], ['you know', [{}]]]);
+type PreviewState = 'idle' | 'recording' | 'recorded' | 'processing' | 'results' | 'empty' | 'malformed' | 'error' | 'permission';
+const states: PreviewState[] = ['idle', 'recording', 'recorded', 'processing', 'results', 'empty', 'malformed', 'error', 'permission'];
 const isPreviewState = (value: string | string[] | undefined): value is PreviewState => typeof value === 'string' && states.includes(value as PreviewState);
 
 export default function Week1Preview() {
@@ -29,13 +27,14 @@ export default function Week1Preview() {
   const cleanCapture = presentationMode && capture === '1';
   const state = selectedState;
   const select = (next: PreviewState) => () => setSelectedState(next);
-  const results = state === 'results' || state === 'empty';
+  const results = state === 'results' || state === 'empty' || state === 'malformed';
+  const result = state === 'empty' ? emptyAnalysisFixture : state === 'malformed' ? malformedAnalysisFixture : successfulAnalysisFixture;
   return <SafeAreaView edges={['top']} style={styles.safe}><Stack.Screen options={{ headerShown: false }} /><ScrollView contentContainerStyle={styles.screen}>
     {!cleanCapture && <Text style={styles.badge}>DEVELOPMENT PREVIEW · FIXTURES ONLY</Text>}
     {!presentationMode && <View style={styles.chooser}>{states.map(value => <Pressable key={value} onPress={select(value)} style={[styles.choice,state===value&&styles.choiceActive]}><Text style={[styles.choiceText,state===value&&styles.choiceTextActive]}>{value}</Text></Pressable>)}</View>}
-    {results ? <View style={styles.results}><ResultsHeader /><FeedbackSummary fillerResults={state === 'empty' ? new Map() : fixtures} /><TranscriptPanel transcript={state === 'empty' ? '' : 'I started with the customer impact, then explained each migration step and why the team chose it.'} /><Pressable onPress={select('idle')} style={styles.primary}><Text style={styles.primaryText}>Practice again</Text></Pressable></View> : <PracticeSession>
+    {results ? <View style={styles.results}><AnalysisResultView result={result} /><Pressable accessibilityRole="button" onPress={select('recording')} style={styles.primary}><Text style={styles.primaryText}>Practice again</Text></Pressable></View> : <PracticeSession>
     {state === 'idle' && <RecordingControl isRecording={false} onPress={select('recording')} />}
-    {state === 'recording' && <RecordingControl isRecording elapsedSeconds={42} onPress={select('recorded')} />}
+    {state === 'recording' && <RecordingControl isRecording elapsedSeconds={requestedState === 'recording' ? 42 : 0} onPress={select('recorded')} />}
     {state === 'recorded' && <RecordingReviewBar submitting={false} onReplay={() => {}} onReplace={select('idle')} onSubmit={select('processing')} />}
     {state === 'processing' && <SubmissionState type="submitting" />}
     {state === 'error' && <SubmissionState type="error" message="Fixture: transcription could not be completed." onRetry={select('processing')} />}
