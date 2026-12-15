@@ -202,10 +202,11 @@ class InputAndPolicyTests(Workspace):
                      "--results-root", str(self.results), "--estimate-only")
         cost = runner.run(args, stream=self.log, today=TODAY)["cost_estimate"]
         self.assertEqual((Decimal(cost["nominal_usd"]), Decimal(cost["worst_case_usd"])), (Decimal("0.009"), Decimal("0.027")))
+        self.assertFalse(self.results.exists(), "an estimate writes nothing")
 
     def test_hard_limits_and_cost_caps_cannot_be_raised_by_flags(self):
         config = self.backend_config()
-        prepared = [{"clip_alias": f"c{i}", "duration_ms": 30000, "data": b"x"} for i in range(3)]
+        prepared = [runner.PreparedClip(f"c{i}", b"x", "0" * 64, 30000, "inventory", ".mp3", False) for i in range(3)]
         cost = runner.estimate_cost(config, prepared)
         runner.check_limits(config, prepared, cost, Decimal("1"))
         with self.assertRaisesRegex(runner.RunnerError, "exceeds the cap 0.01"):
@@ -304,14 +305,10 @@ class BackendAdapterTests(Workspace):
         config_path.write_text(json.dumps(config))
         manifest_path.write_text(json.dumps(manifest))
         self.sleeps = []
+        self.backend = backend
         args = parse("--config", str(config_path), "--manifest", str(manifest_path), "--results-root", str(self.results),
                      "--execute", "--max-cost-usd", "0.05", *extra)
-        try:
-            outcome = runner.run(args, stream=self.log, sleep=self.sleeps.append, today=TODAY)
-        except runner.RunnerError as exc:
-            outcome = {"error": str(exc)}
-        self.backend = backend
-        return outcome
+        return runner.run(args, stream=self.log, sleep=self.sleeps.append, today=TODAY)
 
     def only_state(self):
         [path] = (next(self.results.glob("*-local")) / "clips").glob("*.json")
@@ -351,8 +348,8 @@ class BackendAdapterTests(Workspace):
                                    ((302, b"", {"Location": "http://127.0.0.1:9/elsewhere"}, 0), "redirect_refused")]:
             with self.subTest(category=category):
                 shutil.rmtree(self.results, ignore_errors=True)
-                outcome = self.live_run([response, OK], clips=2)
-                self.assertIn(category, outcome["error"])
+                with self.assertRaisesRegex(runner.RunnerError, category):
+                    self.live_run([response, OK], clips=2)
                 self.assertEqual(len(self.backend.requests), 1, "the second clip is never sent")
 
     def test_rate_limit_retries_after_the_bounded_retry_after(self):

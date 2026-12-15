@@ -14,8 +14,8 @@ never computed from empty event lists. Python standard library only.
 import argparse
 import datetime as dt
 import hashlib
-import ipaddress
 import io
+import ipaddress
 import json
 import math
 import os
@@ -29,6 +29,7 @@ import urllib.parse
 import urllib.request
 import uuid
 import wave
+from dataclasses import dataclass
 from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 
@@ -51,8 +52,13 @@ PRICING_MAX_AGE_DAYS = 90
 MAX_RETRY_AFTER_SECONDS = 30
 AUDIO_TYPES = {".wav": "audio/wav", ".m4a": "audio/mp4", ".mp3": "audio/mpeg", ".webm": "audio/webm"}
 
+# Attempt statuses: "success" and "empty" returned a usable transcript; "failed"
+# did not; "uncertain" got no answer after sending, so it may have been billed.
+FINISHED_STATUSES = ("success", "empty")
+
 # Failure categories the runner can actually observe from the outside.
-# billed: whether the provider may have been charged; retryable: safe to retry automatically.
+# billed: the provider may have charged for it; retryable: safe to retry automatically;
+# stop_run: no further clip should be sent until someone fixes the cause.
 FAILURES = {
     "invalid_input": {"billed": False, "retryable": False, "stop_run": False},
     "connect_error": {"billed": False, "retryable": True, "stop_run": False},  # refused / DNS: nothing was sent
@@ -70,9 +76,50 @@ FAILURES = {
 # Only these fields ever reach the log; anything else is dropped.
 LOG_FIELDS = ("run_id", "clip_alias", "attempt", "status", "category", "http_status", "latency_ms", "message")
 
+# Config fields that change what a run produces. Limits, pricing, endpoint, timeouts and
+# the rights record are operational and do not start a new run when they change.
+IDENTITY_KEYS = ("condition", "adapter", "contract_version", "backend_revision", "model",
+                 "model_version", "preprocessing", "prompt", "settings")
+
 
 class RunnerError(Exception):
     """A refusal or configuration problem; the run does not start or stops safely."""
+
+
+@dataclass(frozen=True)
+class PreparedClip:
+    """One clip ready to send: verified audio bytes and where its duration came from."""
+    clip_alias: str
+    data: bytes
+    sha256: str
+    duration_ms: int
+    duration_source: str  # "synthetic", "wav-header" or "inventory"
+    suffix: str
+    synthetic: bool
+
+
+@dataclass(frozen=True)
+class Outcome:
+    """What one attempt produced. `category` is a FAILURES key, or None when finished."""
+    status: str
+    result: dict | None = None
+    category: str | None = None
+    http_status: int | None = None
+    retry_after: int | None = None
+    latency_ms: int | None = None
+
+
+def may_have_been_billed(category):
+    """Finished attempts (no category) were billed; failures say whether they could have been."""
+    return category is None or FAILURES[category]["billed"]
+
+
+def is_retryable(category):
+    return category is not None and FAILURES[category]["retryable"]
+
+
+def stops_run(category):
+    return category is not None and FAILURES[category]["stop_run"]
 
 
 # --------------------------------------------------------------------- logging
@@ -118,15 +165,15 @@ def read_json(path):
 def synthetic_wav(duration_ms, tone_hz, sample_rate=8000):
     """Deterministic synthetic audio for fixtures: a quiet tone, no voice."""
     frames = round(sample_rate * duration_ms / 1000)
+    samples = bytearray()
+    for i in range(frames):
+        value = int(2000 * math.sin(2 * math.pi * tone_hz * i / sample_rate))
+        samples += value.to_bytes(2, "little", signed=True)
     buffer = io.BytesIO()
     with wave.open(buffer, "wb") as wav:
         wav.setnchannels(1)
         wav.setsampwidth(2)
         wav.setframerate(sample_rate)
-        samples = bytearray()
-        for i in range(frames):
-            value = int(2000 * math.sin(2 * math.pi * tone_hz * i / sample_rate))
-            samples += value.to_bytes(2, "little", signed=True)
         wav.writeframes(bytes(samples))
     return buffer.getvalue()
 
@@ -190,36 +237,39 @@ def load_manifest(path, adapter):
 
 
 def prepare_clips(manifest, manifest_dir):
-    """Reads audio, verifies hashes and measures duration. Unknown durations are refused."""
-    prepared, problems = [], []
-    for clip in manifest["clips"]:
-        alias = clip["clip_alias"]
-        if "synthetic_audio" in clip:
-            spec = clip["synthetic_audio"]
+    """Reads audio, verifies hashes and measures duration. Unknown durations are refused.
+
+    Returns (clips, problems); problems are (alias, reason) pairs and nothing is sent if any exist.
+    """
+    clips, problems = [], []
+    for entry in manifest["clips"]:
+        alias = entry["clip_alias"]
+        if "synthetic_audio" in entry:
+            spec = entry["synthetic_audio"]
             data = synthetic_wav(spec["duration_ms"], spec.get("tone_hz", 440))
-            prepared.append({"clip_alias": alias, "data": data, "sha256": sha256_bytes(data),
-                             "duration_ms": spec["duration_ms"], "duration_source": "synthetic",
-                             "suffix": ".wav", "synthetic": True})
+            clips.append(PreparedClip(alias, data, sha256_bytes(data), spec["duration_ms"], "synthetic", ".wav", True))
             continue
-        path = Path(clip["path"])
+
+        path = Path(entry["path"])
         path = path if path.is_absolute() else manifest_dir / path
         try:
             data = path.read_bytes()
         except OSError:
             problems.append((alias, "audio file not readable"))
             continue
-        if sha256_bytes(data) != clip["sha256"].lower():
+        if sha256_bytes(data) != entry["sha256"].lower():
             problems.append((alias, "sha256 does not match the manifest"))
             continue
+
         suffix = path.suffix.lower()
         measured = wav_duration_ms(data) if suffix == ".wav" else None
-        declared = clip.get("duration_ms")
+        declared = entry.get("duration_ms")
         if measured is not None:
             if isinstance(declared, int) and abs(declared - measured) > 50:
                 problems.append((alias, "declared duration does not match the WAV header"))
                 continue
             duration, source = measured, "wav-header"
-        elif isinstance(declared, int) and declared > 0 and clip.get("duration_source") == "inventory":
+        elif isinstance(declared, int) and declared > 0 and entry.get("duration_source") == "inventory":
             duration, source = declared, "inventory"  # hash-matched inventory metadata
         else:
             problems.append((alias, "duration unknown; give a hash-matched inventory duration"))
@@ -227,65 +277,68 @@ def prepare_clips(manifest, manifest_dir):
         if suffix not in AUDIO_TYPES:
             problems.append((alias, f"unsupported audio type {suffix or '(none)'}"))
             continue
-        prepared.append({"clip_alias": alias, "data": data, "sha256": clip["sha256"].lower(),
-                         "duration_ms": duration, "duration_source": source,
-                         "suffix": suffix, "synthetic": False})
-    return prepared, problems
+        clips.append(PreparedClip(alias, data, entry["sha256"].lower(), duration, source, suffix, False))
+    return clips, problems
 
 
-# Config fields that change what a run produces. Limits, pricing, endpoint, timeouts and
-# the rights record are operational and do not start a new run when they change.
-IDENTITY_KEYS = ("condition", "adapter", "contract_version", "backend_revision", "model",
-                 "model_version", "preprocessing", "prompt", "settings")
+def clip_identity(clip):
+    return {"clip_alias": clip.clip_alias, "sha256": clip.sha256, "duration_ms": clip.duration_ms}
 
 
-def run_fingerprint(config, prepared, adapter_version):
+def run_fingerprint(config, clips, adapter_version):
     """Identity of the experiment: same inputs -> same run directory; any change -> new run."""
     identity = {
         "runner": RUNNER_VERSION,
         "adapter_version": adapter_version,
         "config": {key: config.get(key) for key in IDENTITY_KEYS},
-        "clips": sorted(
-            ({"clip_alias": c["clip_alias"], "sha256": c["sha256"], "duration_ms": c["duration_ms"]} for c in prepared),
-            key=lambda c: c["clip_alias"],
-        ),
+        "clips": sorted((clip_identity(c) for c in clips), key=lambda c: c["clip_alias"]),
     }
     return sha256_bytes(canonical_json(identity).encode())
 
 
 # ------------------------------------------------------------------ cost
 
-def estimate_cost(config, prepared, prior_billable_attempts=0):
+def estimate_cost(config, clips, prior_billable_attempts=0):
     """Nominal (one pass) and worst case (every retry billed, including upstream SDK retries)."""
     if config["adapter"] == "fixture":
-        return {"nominal_usd": "0", "worst_case_usd": "0", "prior_exposure_usd": "0", "assumptions": "fixture: no provider calls"}
+        return {"nominal_usd": "0", "worst_case_usd": "0", "prior_exposure_usd": "0",
+                "assumptions": "fixture: no provider calls"}
     pricing = config.get("pricing") or {}
     per_minute = Decimal(str(pricing["usd_per_minute"]))
-    billed_seconds = sum(math.ceil(c["duration_ms"] / 1000) for c in prepared)  # assumes per-second rounding up
+    billed_seconds = sum(math.ceil(c.duration_ms / 1000) for c in clips)  # assumes per-second rounding up
     nominal = per_minute * Decimal(billed_seconds) / Decimal(60)
     upstream = int(config.get("upstream_retries_assumed", 2))
     attempts_per_clip = (1 + config["limits"]["max_retries"]) * (1 + upstream)
-    average_clip = nominal / len(prepared) if prepared else Decimal(0)
+
+    # Attempts already made on earlier executions of this run (when resuming). Each one may
+    # itself have been retried upstream, so it is costed like a clip's attempt. The average
+    # clip cost is used because the attempt log records which clip, not its billed length.
+    average_clip = nominal / len(clips) if clips else Decimal(0)
     prior = average_clip * prior_billable_attempts * (1 + upstream)
+
     quant = Decimal("0.000001")
     return {
         "nominal_usd": str(nominal.quantize(quant, ROUND_CEILING)),
         "worst_case_usd": str((nominal * attempts_per_clip).quantize(quant, ROUND_CEILING)),
         "prior_exposure_usd": str(prior.quantize(quant, ROUND_CEILING)),
-        "assumptions": f"{pricing.get('usd_per_minute')} USD/min as of {pricing.get('as_of')} ({pricing.get('source')}); "
-                       f"per-second rounding up; worst case = {attempts_per_clip} billed attempts per clip "
-                       f"({config['limits']['max_retries']} runner retries x {upstream} assumed upstream SDK retries)",
+        "assumptions": (
+            f"{pricing.get('usd_per_minute')} USD/min as of {pricing.get('as_of')} ({pricing.get('source')}); "
+            f"per-second rounding up; worst case = {attempts_per_clip} billed attempts per clip "
+            f"({config['limits']['max_retries']} runner retries x {upstream} assumed upstream SDK retries)"
+        ),
     }
 
 
-def check_limits(config, prepared, cost, cli_max_cost):
+def check_limits(config, clips, cost, cli_max_cost):
+    """Hard limits always apply; the cost cap is the lower of the config cap and --max-cost-usd."""
     limits = config["limits"]
-    total_seconds = sum(c["duration_ms"] for c in prepared) / 1000
-    total_bytes = sum(len(c["data"]) for c in prepared)
-    if len(prepared) > limits["max_clips"]:
-        raise RunnerError(f"limit: {len(prepared)} clips exceeds max_clips {limits['max_clips']}")
+    total_seconds = sum(c.duration_ms for c in clips) / 1000
+    total_bytes = sum(len(c.data) for c in clips)
+    if len(clips) > limits["max_clips"]:
+        raise RunnerError(f"limit: {len(clips)} clips exceeds max_clips {limits['max_clips']}")
     if total_seconds > limits["max_total_seconds"]:
-        raise RunnerError(f"limit: {total_seconds:.1f} s of audio exceeds max_total_seconds {limits['max_total_seconds']}")
+        raise RunnerError(f"limit: {total_seconds:.1f} s of audio exceeds max_total_seconds "
+                          f"{limits['max_total_seconds']}")
     if total_bytes > limits["max_bytes"]:
         raise RunnerError(f"limit: {total_bytes} bytes exceeds max_bytes {limits['max_bytes']}")
     if config["adapter"] == "fixture":
@@ -318,7 +371,8 @@ def validate_endpoint(url):
     return url
 
 
-def preflight_live(config, prepared, args, today):
+def preflight_live(config, clips, args, today):
+    """Lists every unmet prerequisite for sending audio, so they can all be fixed at once."""
     problems = []
     if not args.execute:
         problems.append("pass --execute to send audio to a backend (use --estimate-only to preview)")
@@ -339,7 +393,7 @@ def preflight_live(config, prepared, args, today):
             problems.append(f"pricing is older than {PRICING_MAX_AGE_DAYS} days or has no source; re-check it")
     except (KeyError, ValueError, ArithmeticError):
         problems.append("pricing needs usd_per_minute, as_of (YYYY-MM-DD) and source")
-    if any(not c["synthetic"] for c in prepared):
+    if any(not c.synthetic for c in clips):
         rights = config.get("processing_rights") or {}
         if not all(rights.get(key) for key in ("confirmed_by", "confirmed_on", "scope")):
             problems.append("processing_rights (confirmed_by, confirmed_on, scope) must record approval "
@@ -359,39 +413,39 @@ def validate_transcript(body):
         if not isinstance(word, dict) or not isinstance(word.get("word"), str):
             return None
         start, end = word.get("start"), word.get("end")
-        if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in (start, end)):
-            return None
-        if start < 0 or end < start:
+        if not (is_time(start) and is_time(end)) or end < start:
             return None
         words.append({"word": word["word"], "start": start, "end": end})
     return {"text": body["text"], "words": words}
 
 
-class Outcome:
-    def __init__(self, status, result=None, category=None, http_status=None, retry_after=None, latency_ms=None):
-        self.status, self.result, self.category = status, result, category
-        self.http_status, self.retry_after, self.latency_ms = http_status, retry_after, latency_ms
+def is_time(value):
+    """A finite, non-negative number of seconds. Booleans are not numbers here."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= 0
 
 
 def outcome_from_response(http_status, body_bytes, headers, latency_ms):
+    def failed(category, retry_after=None):
+        return Outcome("failed", category=category, http_status=http_status, retry_after=retry_after,
+                       latency_ms=latency_ms)
+
     if http_status in (401, 403):
-        return Outcome("failed", category="auth_error", http_status=http_status, latency_ms=latency_ms)
+        return failed("auth_error")
     if http_status == 429:
         retry_after = headers.get("Retry-After") if headers else None
-        seconds = int(retry_after) if retry_after and retry_after.isdigit() else None
-        return Outcome("failed", category="rate_limited", http_status=429, retry_after=seconds, latency_ms=latency_ms)
+        return failed("rate_limited", int(retry_after) if retry_after and retry_after.isdigit() else None)
     if 300 <= http_status < 400:
-        return Outcome("failed", category="redirect_refused", http_status=http_status, latency_ms=latency_ms)
+        return failed("redirect_refused")
     if 400 <= http_status < 500:
-        return Outcome("failed", category="client_error", http_status=http_status, latency_ms=latency_ms)
+        return failed("client_error")
     if http_status >= 500:
-        return Outcome("failed", category="backend_5xx", http_status=http_status, latency_ms=latency_ms)
+        return failed("backend_5xx")
     try:
         result = validate_transcript(json.loads(body_bytes.decode("utf-8")))
     except (UnicodeDecodeError, json.JSONDecodeError):
         result = None
     if result is None:
-        return Outcome("failed", category="contract_error", http_status=http_status, latency_ms=latency_ms)
+        return failed("contract_error")
     empty = not result["text"].strip() and not result["words"]
     return Outcome("empty" if empty else "success", result=result, http_status=http_status, latency_ms=latency_ms)
 
@@ -404,7 +458,7 @@ class FixtureAdapter:
         self.version = f"fixture-{read_json(self.fixture_dir / 'fixture.json')['fixture_version']}"
 
     def transcribe(self, clip, timeout):
-        spec = read_json(self.fixture_dir / "responses" / f"{clip['clip_alias']}.json")
+        spec = read_json(self.fixture_dir / "responses" / f"{clip.clip_alias}.json")
         if spec.get("simulate") == "timeout":
             return Outcome("uncertain", category="timeout", latency_ms=0)
         if spec.get("simulate") == "connect_error":
@@ -429,43 +483,51 @@ class BackendAdapter:
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
 
     def transcribe(self, clip, timeout):
+        request = self._multipart_request(clip)
+        started = time.monotonic()
+
+        def elapsed_ms():
+            return round((time.monotonic() - started) * 1000)
+
+        try:
+            with self.opener.open(request, timeout=timeout) as response:
+                return outcome_from_response(response.status, response.read(), response.headers, elapsed_ms())
+        except urllib.error.HTTPError as exc:
+            with exc:  # close the error response
+                return outcome_from_response(exc.code, exc.read() if exc.fp else b"", exc.headers, elapsed_ms())
+        except urllib.error.URLError as exc:
+            return self._network_failure(exc.reason, elapsed_ms())
+        except (ConnectionResetError, BrokenPipeError, socket.timeout, TimeoutError) as exc:
+            return self._network_failure(exc, elapsed_ms())
+
+    @staticmethod
+    def _network_failure(reason, latency_ms):
+        """A failure with no HTTP response. Only refused/DNS errors prove nothing was sent."""
+        if isinstance(reason, ssl.SSLError):
+            return Outcome("failed", category="tls_error", latency_ms=latency_ms)
+        if isinstance(reason, (socket.timeout, TimeoutError)):
+            return Outcome("uncertain", category="timeout", latency_ms=latency_ms)
+        if isinstance(reason, (ConnectionRefusedError, socket.gaierror)):
+            return Outcome("failed", category="connect_error", latency_ms=latency_ms)
+        return Outcome("uncertain", category="connection_lost", latency_ms=latency_ms)
+
+    def _multipart_request(self, clip):
         boundary = f"speaklab-{uuid.uuid4().hex}"
-        filename = f"{clip['clip_alias']}{clip['suffix']}"
+        filename = f"{clip.clip_alias}{clip.suffix}"  # the alias, never the original file name
         body = b"".join([
             f"--{boundary}\r\n".encode(),
             f'Content-Disposition: form-data; name="audio"; filename="{filename}"\r\n'.encode(),
-            f"Content-Type: {AUDIO_TYPES[clip['suffix']]}\r\n\r\n".encode(),
-            clip["data"],
+            f"Content-Type: {AUDIO_TYPES[clip.suffix]}\r\n\r\n".encode(),
+            clip.data,
             f"\r\n--{boundary}--\r\n".encode(),
         ])
-        request = urllib.request.Request(
+        return urllib.request.Request(
             self.endpoint, data=body, method="POST",
             headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
         )
-        started = time.monotonic()
-        elapsed = lambda: round((time.monotonic() - started) * 1000)  # noqa: E731
-        try:
-            with self.opener.open(request, timeout=timeout) as response:
-                return outcome_from_response(response.status, response.read(), response.headers, elapsed())
-        except urllib.error.HTTPError as exc:
-            with exc:  # close the error response
-                return outcome_from_response(exc.code, exc.read() if exc.fp else b"", exc.headers, elapsed())
-        except urllib.error.URLError as exc:
-            reason = exc.reason
-            if isinstance(reason, ssl.SSLError):
-                return Outcome("failed", category="tls_error", latency_ms=elapsed())
-            if isinstance(reason, (socket.timeout, TimeoutError)):
-                return Outcome("uncertain", category="timeout", latency_ms=elapsed())
-            if isinstance(reason, (ConnectionRefusedError, socket.gaierror)):
-                return Outcome("failed", category="connect_error", latency_ms=elapsed())
-            return Outcome("uncertain", category="connection_lost", latency_ms=elapsed())
-        except (ConnectionResetError, BrokenPipeError):
-            return Outcome("uncertain", category="connection_lost", latency_ms=elapsed())
-        except (socket.timeout, TimeoutError):
-            return Outcome("uncertain", category="timeout", latency_ms=elapsed())
 
 
-# ------------------------------------------------------------------- the run
+# --------------------------------------------------------- run folder & state
 
 class RunLock:
     def __init__(self, run_dir):
@@ -483,20 +545,24 @@ class RunLock:
         self.path.unlink(missing_ok=True)
 
 
-def prepare_run_dir(results_root, run_id):
-    results_root = Path(results_root)
-    run_dir = results_root / f"{run_id}-local"
+def run_dir_for(results_root, run_id):
+    return Path(results_root) / f"{run_id}-local"
+
+
+def create_run_dir(results_root, run_id):
+    """Creates <results>/<run-id>-local (owner-only). Symlinks and paths elsewhere are refused."""
+    run_dir = run_dir_for(results_root, run_id)
     if run_dir.is_symlink() or (run_dir.exists() and not run_dir.is_dir()):
         raise RunnerError("results: the run directory must be a real directory, not a symlink")
     run_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     (run_dir / "clips").mkdir(mode=0o700, exist_ok=True)
-    if run_dir.resolve().parent != results_root.resolve() or not run_dir.name.endswith("-local"):
+    if run_dir.resolve().parent != Path(results_root).resolve():
         raise RunnerError("results: run directory must be <results>/<run-id>-local")
     return run_dir
 
 
 def attempt_history(run_dir):
-    """Per clip: dispatched attempts, billable attempts, and whether one never got an outcome."""
+    """Per clip alias: dispatched attempts, possibly-billed attempts, and attempts with no outcome."""
     history = {}
     path = run_dir / "attempts.jsonl"
     if not path.exists():
@@ -511,11 +577,15 @@ def attempt_history(run_dir):
                 item["open"].add(key)
             elif entry["event"] == "outcome":
                 item["open"].discard(key)
-                if FAILURES.get(entry.get("category"), {"billed": True})["billed"]:
+                if may_have_been_billed(entry.get("category")):
                     item["billable"] += 1
     for item in history.values():
-        item["billable"] += len(item["open"])  # interrupted: assume billed
+        item["billable"] += len(item["open"])  # sent but interrupted: assume billed
     return history
+
+
+def billable_attempts(history):
+    return sum(item["billable"] for item in history.values())
 
 
 def clip_state(run_dir, alias):
@@ -527,137 +597,176 @@ def is_valid_success(state, fingerprint):
     return (
         isinstance(state, dict)
         and state.get("fingerprint") == fingerprint
-        and state.get("status") in ("success", "empty")
+        and state.get("status") in FINISHED_STATUSES
         and validate_transcript(state.get("result")) is not None
     )
 
 
-def execute(config, prepared, adapter, run_dir, run_id, fingerprint, args, stream, sleep=time.sleep):
-    execution_id = f"{dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-{uuid.uuid4().hex[:8]}"
-    history = attempt_history(run_dir)
-    max_retries = config["limits"]["max_retries"]
-    timeout = float(config.get("timeout_seconds", 120))
+def write_clip_state(run_dir, clip, fingerprint, outcome, attempts):
+    write_json_atomic(run_dir / "clips" / f"{clip.clip_alias}.json", {
+        "clip_alias": clip.clip_alias,
+        "fingerprint": fingerprint,
+        "status": outcome.status,
+        "result": outcome.result,
+        "failure": None if outcome.result else {"category": outcome.category, "http_status": outcome.http_status},
+        "attempts": attempts,
+        "latency_ms": outcome.latency_ms,
+        "duration_ms": clip.duration_ms,
+    })
 
-    for clip in sorted(prepared, key=lambda c: c["clip_alias"]):
-        alias = clip["clip_alias"]
-        state = clip_state(run_dir, alias)
-        if is_valid_success(state, fingerprint):
-            log(stream, "skip", run_id=run_id, clip_alias=alias, status=state["status"], message="already complete")
-            continue
-        clip_history = history.get(alias, {"dispatched": 0, "open": set()})
-        if clip_history["open"] and not args.retry_uncertain:
-            raise RunnerError(f"{alias}: a previous attempt has no recorded outcome and may have been billed; "
-                              "rerun with --retry-uncertain to resubmit it")
-        if state and state.get("status") == "uncertain" and not args.retry_uncertain:
-            log(stream, "skip", run_id=run_id, clip_alias=alias, status="uncertain", message="needs --retry-uncertain")
-            continue
-        if state and state.get("status") == "failed" and not args.retry_failed:
-            log(stream, "skip", run_id=run_id, clip_alias=alias, status="failed", message="needs --retry-failed")
-            continue
 
-        attempt = clip_history["dispatched"]
-        for retry in range(max_retries + 1):
-            attempt += 1
-            append_jsonl(run_dir / "attempts.jsonl",
-                         {"event": "dispatch", "clip_alias": alias, "attempt": attempt, "execution_id": execution_id})
-            outcome = adapter.transcribe(clip, timeout)
-            append_jsonl(run_dir / "attempts.jsonl", {
-                "event": "outcome", "clip_alias": alias, "attempt": attempt, "execution_id": execution_id,
-                "status": outcome.status, "category": outcome.category, "http_status": outcome.http_status,
-                "latency_ms": outcome.latency_ms,
-            })
-            log(stream, "attempt", run_id=run_id, clip_alias=alias, attempt=attempt, status=outcome.status,
-                category=outcome.category, http_status=outcome.http_status, latency_ms=outcome.latency_ms)
-            failure = FAILURES.get(outcome.category, {})
-            if outcome.status in ("success", "empty") or not failure.get("retryable") or retry == max_retries:
-                break
-            wait = min(outcome.retry_after or 1, MAX_RETRY_AFTER_SECONDS)
-            sleep(wait)
+# ------------------------------------------------------------------- the run
 
-        write_json_atomic(run_dir / "clips" / f"{alias}.json", {
-            "clip_alias": alias,
-            "fingerprint": fingerprint,
-            "status": outcome.status,
-            "result": outcome.result,
-            "failure": None if outcome.result else {"category": outcome.category, "http_status": outcome.http_status},
-            "attempts": attempt,
-            "latency_ms": outcome.latency_ms,
-            "duration_ms": clip["duration_ms"],
+@dataclass(frozen=True)
+class Execution:
+    """Settings shared by every attempt in one execution of a run."""
+    execution_id: str
+    run_id: str
+    max_retries: int
+    timeout: float
+    stream: object
+    sleep: object
+
+
+def skip_reason(alias, state, clip_history, args, fingerprint):
+    """Why a clip should not be sent on this execution, or None to send it.
+
+    Raises if an earlier attempt was sent but never got an outcome: it may have been
+    billed, so resubmitting needs --retry-uncertain.
+    """
+    if is_valid_success(state, fingerprint):
+        return "already complete"
+    if clip_history["open"] and not args.retry_uncertain:
+        raise RunnerError(f"{alias}: a previous attempt has no recorded outcome and may have been billed; "
+                          "rerun with --retry-uncertain to resubmit it")
+    status = state.get("status") if state else None
+    if status == "uncertain" and not args.retry_uncertain:
+        return "needs --retry-uncertain"
+    if status == "failed" and not args.retry_failed:
+        return "needs --retry-failed"
+    return None
+
+
+def submit_with_retries(adapter, clip, run_dir, execution, first_attempt):
+    """Sends one clip, retrying only failures that are safe to retry.
+
+    Each attempt is written to attempts.jsonl before it is sent, so an interruption is
+    visible on resume. Returns (final outcome, number of the last attempt).
+    """
+    attempts_log = run_dir / "attempts.jsonl"
+    attempt = first_attempt
+    retries_left = execution.max_retries
+    while True:
+        record = {"clip_alias": clip.clip_alias, "attempt": attempt, "execution_id": execution.execution_id}
+        append_jsonl(attempts_log, {"event": "dispatch", **record})
+        outcome = adapter.transcribe(clip, execution.timeout)
+        append_jsonl(attempts_log, {
+            "event": "outcome", **record, "status": outcome.status, "category": outcome.category,
+            "http_status": outcome.http_status, "latency_ms": outcome.latency_ms,
         })
-        if failure.get("stop_run"):
+        log(execution.stream, "attempt", run_id=execution.run_id, clip_alias=clip.clip_alias, attempt=attempt,
+            status=outcome.status, category=outcome.category, http_status=outcome.http_status,
+            latency_ms=outcome.latency_ms)
+
+        if outcome.status in FINISHED_STATUSES or not is_retryable(outcome.category) or retries_left == 0:
+            return outcome, attempt
+        retries_left -= 1
+        attempt += 1
+        execution.sleep(min(outcome.retry_after or 1, MAX_RETRY_AFTER_SECONDS))
+
+
+def execute(config, clips, adapter, run_dir, run_id, fingerprint, args, stream, sleep=time.sleep):
+    """Sends every clip that still needs it, one at a time, and records each result."""
+    execution = Execution(
+        execution_id=f"{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%SZ}-{uuid.uuid4().hex[:8]}",
+        run_id=run_id,
+        max_retries=config["limits"]["max_retries"],
+        timeout=float(config.get("timeout_seconds", 120)),
+        stream=stream,
+        sleep=sleep,
+    )
+    history = attempt_history(run_dir)
+
+    for clip in sorted(clips, key=lambda c: c.clip_alias):
+        state = clip_state(run_dir, clip.clip_alias)
+        clip_history = history.get(clip.clip_alias, {"dispatched": 0, "open": set()})
+        reason = skip_reason(clip.clip_alias, state, clip_history, args, fingerprint)
+        if reason:
+            log(stream, "skip", run_id=run_id, clip_alias=clip.clip_alias,
+                status=state["status"] if state else None, message=reason)
+            continue
+
+        outcome, last_attempt = submit_with_retries(adapter, clip, run_dir, execution, clip_history["dispatched"] + 1)
+        write_clip_state(run_dir, clip, fingerprint, outcome, last_attempt)
+        if stops_run(outcome.category):
             raise RunnerError(f"stopping the run: {outcome.category} needs fixing before any more requests")
-    return execution_id
 
 
-def summarize(run_dir, prepared, run, cost):
-    clips = {c["clip_alias"]: clip_state(run_dir, c["clip_alias"]) for c in prepared}
+def summarize(run_dir, clips, record, cost):
+    """Rebuilt from the per-clip files each time, so it is always consistent with them."""
+    states = {c.clip_alias: clip_state(run_dir, c.clip_alias) for c in clips}
     statuses, categories = {}, {}
-    for state in clips.values():
+    for state in states.values():
         status = state["status"] if state else "not_run"
         statuses[status] = statuses.get(status, 0) + 1
-        if state and state.get("failure") and state["failure"].get("category"):
-            category = state["failure"]["category"]
-            categories[category] = categories.get(category, 0) + 1
-    latencies = sorted(s["latency_ms"] for s in clips.values() if s and s["status"] in ("success", "empty"))
+        failure = state.get("failure") if state else None
+        if failure and failure.get("category"):
+            categories[failure["category"]] = categories.get(failure["category"], 0) + 1
+    latencies = sorted(s["latency_ms"] for s in states.values() if s and s["status"] in FINISHED_STATUSES)
 
     def percentile(p):
         return latencies[min(len(latencies) - 1, math.ceil(p * len(latencies)) - 1)] if latencies else None
 
     history = attempt_history(run_dir)
     return {
-        "run_id": run["run_id"],
-        "fingerprint": run["fingerprint"],
+        "run_id": record["run_id"],
+        "fingerprint": record["fingerprint"],
         "transcript_only": True,
         "note": "ASR transcripts and word timings only; no filler classification was run.",
-        "coverage": {"clips": len(prepared), **dict(sorted(statuses.items()))},
-        "complete": all(s and s["status"] in ("success", "empty") for s in clips.values()),
+        "coverage": {"clips": len(clips), **dict(sorted(statuses.items()))},
+        "complete": all(s and s["status"] in FINISHED_STATUSES for s in states.values()),
         "failure_categories": dict(sorted(categories.items())),
         "attempts": {
-            "dispatched": sum(h["dispatched"] for h in history.values()),
+            "dispatched": sum(item["dispatched"] for item in history.values()),
             # Fixture runs never reach a provider.
-            "possibly_billed": 0 if run["adapter"] == "fixture" else sum(h["billable"] for h in history.values()),
-            "max_retries": run["limits"]["max_retries"],
+            "possibly_billed": 0 if record["adapter"] == "fixture" else billable_attempts(history),
+            "max_retries": record["limits"]["max_retries"],
         },
         "latency_ms": {"p50": percentile(0.5), "p95": percentile(0.95), "measured_clips": len(latencies)},
         "cost_estimate": cost,
     }
 
 
-def run(args, stream=sys.stderr, sleep=time.sleep, today=None):
-    today = today or dt.date.today()
+def resolve_inputs(args):
+    """Returns (config path, config, prepared clips) from --fixture or --config/--manifest."""
     if args.fixture:
         fixture_dir = FIXTURES_ROOT / args.fixture
         config_path, manifest_path = fixture_dir / "config.json", fixture_dir / "manifest.json"
-    else:
-        if not args.config or not args.manifest:
-            raise RunnerError("give --fixture, or both --config and --manifest")
+    elif args.config and args.manifest:
         config_path, manifest_path = Path(args.config), Path(args.manifest)
+    else:
+        raise RunnerError("give --fixture, or both --config and --manifest")
     config = load_config(config_path)
     manifest = load_manifest(manifest_path, config["adapter"])
-    prepared, problems = prepare_clips(manifest, manifest_path.parent)
+    clips, problems = prepare_clips(manifest, manifest_path.parent)
     if problems:
         raise RunnerError("invalid input (nothing was sent):\n- " + "\n- ".join(f"{a}: {p}" for a, p in problems))
+    return config_path, config, clips
 
-    adapter = None
+
+def choose_adapter(config, config_path, clips, args, today):
+    """The adapter to send with, or None for an estimate-only backend run (nothing is sent)."""
     if config["adapter"] == "fixture":
-        adapter = FixtureAdapter(config_path.parent)
-    elif not args.estimate_only:
-        preflight_live(config, prepared, args, today)
-        adapter = BackendAdapter(config["endpoint"])
-    adapter_version = adapter.version if adapter else BackendAdapter.version
-
-    fingerprint = run_fingerprint(config, prepared, adapter_version)
-    run_id = f"{config['condition'].lower()}-{fingerprint[:12]}"
-    run_dir = prepare_run_dir(args.results_root, run_id)
-    history = attempt_history(run_dir)
-    cost = estimate_cost(config, prepared, sum(h["billable"] for h in history.values()))
-    check_limits(config, prepared, cost, args.max_cost_usd)
-    log(stream, "plan", run_id=run_id, message=f"{len(prepared)} clips; cost nominal {cost['nominal_usd']} USD, "
-                                              f"worst case {cost['worst_case_usd']} USD")
+        return FixtureAdapter(config_path.parent)
     if args.estimate_only:
-        return {"run_id": run_id, "run_dir": str(run_dir), "cost_estimate": cost}
+        return None
+    preflight_live(config, clips, args, today)
+    return BackendAdapter(config["endpoint"])
 
-    run_record = {
+
+def build_run_record(config, clips, run_id, fingerprint, adapter_version):
+    """Immutable provenance for run.json: what was asked for, with what, on which audio."""
+    return {
         "runner": {"name": RUNNER_NAME, "version": RUNNER_VERSION},
         "run_id": run_id,
         "fingerprint": fingerprint,
@@ -672,18 +781,38 @@ def run(args, stream=sys.stderr, sleep=time.sleep, today=None):
         "prompt_sha256": sha256_bytes(config["prompt"].encode()) if config.get("prompt") else None,
         "settings": config["settings"],
         "limits": config["limits"],
-        "clips": sorted(({"clip_alias": c["clip_alias"], "sha256": c["sha256"], "duration_ms": c["duration_ms"],
-                          "duration_source": c["duration_source"]} for c in prepared), key=lambda c: c["clip_alias"]),
+        "clips": sorted(({**clip_identity(c), "duration_source": c.duration_source} for c in clips),
+                        key=lambda c: c["clip_alias"]),
     }
+
+
+def run(args, stream=sys.stderr, sleep=time.sleep, today=None):
+    """Validate inputs -> choose adapter -> identify the run -> check cost -> execute -> summarize."""
+    today = today or dt.date.today()
+    config_path, config, clips = resolve_inputs(args)
+    adapter = choose_adapter(config, config_path, clips, args, today)
+    adapter_version = adapter.version if adapter else BackendAdapter.version
+
+    fingerprint = run_fingerprint(config, clips, adapter_version)
+    run_id = f"{config['condition'].lower()}-{fingerprint[:12]}"
+    cost = estimate_cost(config, clips, billable_attempts(attempt_history(run_dir_for(args.results_root, run_id))))
+    check_limits(config, clips, cost, args.max_cost_usd)
+    log(stream, "plan", run_id=run_id,
+        message=f"{len(clips)} clips; cost nominal {cost['nominal_usd']} USD, worst case {cost['worst_case_usd']} USD")
+    if args.estimate_only:
+        return {"run_id": run_id, "run_dir": str(run_dir_for(args.results_root, run_id)), "cost_estimate": cost}
+
+    run_dir = create_run_dir(args.results_root, run_id)
+    record = build_run_record(config, clips, run_id, fingerprint, adapter_version)
     run_path = run_dir / "run.json"
     with RunLock(run_dir):
         if run_path.exists() and read_json(run_path).get("fingerprint") != fingerprint:
             raise RunnerError("results: run.json does not match these inputs; refusing to resume")
-        write_json_atomic(run_path, run_record)
+        write_json_atomic(run_path, record)
         try:
-            execute(config, prepared, adapter, run_dir, run_id, fingerprint, args, stream, sleep)
+            execute(config, clips, adapter, run_dir, run_id, fingerprint, args, stream, sleep)
         finally:
-            summary = summarize(run_dir, prepared, run_record, cost)
+            summary = summarize(run_dir, clips, record, cost)
             write_json_atomic(run_dir / "summary.json", summary)
     log(stream, "done", run_id=run_id, status="complete" if summary["complete"] else "incomplete")
     return {"run_id": run_id, "run_dir": str(run_dir), "summary": summary}
@@ -695,17 +824,18 @@ def export_sl08(run_dir):
     """Transcript-only SL-08 predictions. Refuses incomplete runs rather than inventing transcripts."""
     run_dir = Path(run_dir)
     record = read_json(run_dir / "run.json")
-    clips = []
+    predictions = []
     for clip in record["clips"]:
         state = clip_state(run_dir, clip["clip_alias"])
         if not is_valid_success(state, record["fingerprint"]):
             raise RunnerError(f"export: {clip['clip_alias']} has no successful result; finish the run first")
-        clips.append({"clip_alias": clip["clip_alias"], "hypothesis_transcript": state["result"]["text"], "events": []})
+        predictions.append(
+            {"clip_alias": clip["clip_alias"], "hypothesis_transcript": state["result"]["text"], "events": []})
     return {
         "system": f"{record['condition']}:{record['run_id']}",
         "transcript_only": True,
         "note": "ASR output only. Event metrics are not evaluated; a versioned filler classifier is required.",
-        "clips": clips,
+        "clips": predictions,
     }
 
 
@@ -724,18 +854,21 @@ def write_sl08_export(run_dir):
 def build_parser():
     parser = argparse.ArgumentParser(description="SL-13 ASR batch runner (offline by default)")
     sub = parser.add_subparsers(dest="command")
+
     run_parser = sub.add_parser("run", help="run or resume a batch")
     source = run_parser.add_argument_group("inputs")
     source.add_argument("--fixture", help="built-in synthetic fixture version, e.g. v1 (no network, no cost)")
     source.add_argument("--config", help="run configuration JSON")
     source.add_argument("--manifest", help="private clip manifest JSON (aliases, paths, hashes, durations)")
     run_parser.add_argument("--results-root", default=str(DEFAULT_RESULTS_ROOT))
-    run_parser.add_argument("--estimate-only", action="store_true", help="validate inputs and print the cost; send nothing")
+    run_parser.add_argument("--estimate-only", action="store_true",
+                            help="validate inputs and print the cost; send and write nothing")
     run_parser.add_argument("--execute", action="store_true", help="required to send audio to a backend")
     run_parser.add_argument("--max-cost-usd", type=Decimal, help="required for live runs; cannot exceed the config cap")
     run_parser.add_argument("--retry-failed", action="store_true", help="resubmit clips whose last attempt failed")
     run_parser.add_argument("--retry-uncertain", action="store_true",
                             help="resubmit clips whose last attempt timed out or was interrupted (may be billed twice)")
+
     export_parser = sub.add_parser(
         "export-sl08", help="write transcript-only SL-08 predictions into a finished run's folder")
     export_parser.add_argument("--run-dir", required=True)
