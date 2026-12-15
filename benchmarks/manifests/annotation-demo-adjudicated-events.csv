@@ -1,0 +1,2 @@
+clip_alias,event_id,start_ms,end_ms,time_status,verbatim_text,label,reviewer_alias,confidence,rationale,guideline_version
+clip-a,g-1,100,220,known,"Um,",FILLED_PAUSE,adjudicated,high,Resolved agreement on clear hesitation,v1.0
