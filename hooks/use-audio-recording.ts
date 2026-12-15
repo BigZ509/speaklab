@@ -9,7 +9,7 @@ import {
   useAudioRecorder,
   useAudioRecorderState,
 } from "expo-audio";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
 import { fillerAnalyzer } from "@/speechEngine/fillers";
 import { TranscriptResults } from "@/scripts/types/types";
@@ -129,6 +129,18 @@ export default function useAudioRecording() {
     }
   };
 
+  // Clears the previous attempt so the screen is ready for a new recording.
+  // Leaves an in-progress recording or submission alone rather than discarding it.
+  const resetSession = useCallback(() => {
+    if (submissionInFlight.current || isRecording) return;
+    setRecordingAudio(null);
+    setRecordingDurationSeconds(0);
+    setTranscriptText(null);
+    setFillerResults(null);
+    setSubmissionError(null);
+    setSubmissionStatus("idle");
+  }, [isRecording]);
+
   return {
     isRecording,
     startRecording,
@@ -136,6 +148,7 @@ export default function useAudioRecording() {
     recordingAudio,
     replayRecording,
     submitRecording,
+    resetSession,
     audioStatus,
     transcriptText,
     isSubmitted,

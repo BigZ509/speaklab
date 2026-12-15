@@ -89,6 +89,7 @@ function hookHarness(transcribeAudio) {
       return [slots[index], value => { slots[index] = value; }]; },
     useRef(initial) { const index = cursor++; if (!(index in slots)) slots[index] = { current: initial }; return slots[index]; },
     useEffect() {},
+    useCallback(fn) { return fn; },
   };
   const recorder = { uri: 'recording.m4a', prepareToRecordAsync: async () => {}, record() {}, stop: async () => {} };
   const analyzer = load('speechEngine/fillers.ts', { react });
@@ -152,4 +153,22 @@ test('no recording does not submit', async () => {
   let calls = 0; const h = hookHarness(async () => { calls++; return transcript; });
   await h.render().submitRecording(); assert.equal(calls, 0);
   assert.equal(h.render().isSubmitted, false);
+});
+test('resetSession clears a finished attempt but never discards an in-progress submission', async () => {
+  const done = await recorded(async () => transcript);
+  await done.render().submitRecording();
+  done.render().resetSession();
+  const cleared = done.render();
+  assert.equal(cleared.recordingAudio, null);
+  assert.equal(cleared.transcriptText, null);
+  assert.equal(cleared.submissionStatus, 'idle');
+
+  let resolve;
+  const pending = await recorded(() => new Promise(r => { resolve = r; }));
+  const submitting = pending.render().submitRecording();
+  pending.render().resetSession();
+  assert.equal(pending.render().recordingAudio, 'recording.m4a');
+  assert.equal(pending.render().submissionStatus, 'submitting');
+  resolve(transcript); await submitting;
+  assert.equal(pending.render().isSubmitted, true);
 });

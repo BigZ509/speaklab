@@ -3,13 +3,13 @@ import { practiceTokens as t } from './tokens';
 
 export const PRACTICE_PROMPT = 'Tell me about a time you had to explain a complex idea clearly.';
 
-export function PracticePromptCard() {
+export function PracticePromptCard({ prompt = PRACTICE_PROMPT }: { prompt?: string }) {
   return <View style={styles.card}>
     <View style={styles.header}>
       <View style={styles.editorialRule} />
       <Text style={styles.label}>{"TODAY\u2019S PROMPT"}</Text>
     </View>
-    <Text accessibilityRole="header" style={styles.prompt}>{PRACTICE_PROMPT}</Text>
+    <Text accessibilityRole="header" style={styles.prompt}>{prompt}</Text>
   </View>;
 }
 

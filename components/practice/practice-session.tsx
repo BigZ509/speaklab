@@ -4,10 +4,10 @@ import { PracticePromptCard } from './practice-prompt-card';
 import { practiceTokens as t } from './tokens';
 
 /** Shared product composition; recording state and callbacks belong to its caller. */
-export function PracticeSession({ children }: { children: ReactNode }) {
+export function PracticeSession({ children, prompt }: { children: ReactNode; prompt?: string }) {
   return <View style={styles.session}>
     <Text style={styles.label}>SPEAKING PRACTICE</Text>
-    <PracticePromptCard />
+    <PracticePromptCard prompt={prompt} />
     <View style={styles.stage}>{children}</View>
   </View>;
 }
