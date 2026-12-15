@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "analysisId": "demo-run-empty",
+  "recording": { "recordingId": "demo-rec-empty", "durationMs": 2500, "mimeType": "audio/mp4", "createdAt": null, "sha256": null },
+  "producers": [
+    { "producerId": "asr-1", "kind": "asr", "provider": "synthetic", "model": "demo-asr", "modelVersion": "1", "configVersion": "pilot-1" },
+    { "producerId": "vad-1", "kind": "vad", "provider": "synthetic", "model": "demo-vad", "modelVersion": "1", "configVersion": "pilot-1" }
+  ],
+  "transcript": { "status": "available", "layerId": "words-1", "producerId": "asr-1", "text": "", "words": [] },
+  "speech": {
+    "status": "available",
+    "layerId": "speech-1",
+    "producerId": "vad-1",
+    "coverage": { "startMs": 0, "endMs": 2500 },
+    "intervals": []
+  },
+  "events": [],
+  "alignment": {
+    "status": "available",
+    "policyVersion": "overlap-v1-pilot",
+    "toleranceMs": 50,
+    "transcriptLayerId": "words-1",
+    "speechLayerId": "speech-1",
+    "conflicts": []
+  }
+}
