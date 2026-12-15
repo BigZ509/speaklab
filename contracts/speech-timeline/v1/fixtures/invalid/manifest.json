@@ -1,0 +1,62 @@
+{
+  "reversed-interval.json": {
+    "rejectedBy": "semantic",
+    "errorIncludes": "transcript.words[0]: must satisfy",
+    "basedOn": "typical.json"
+  },
+  "decimal-ms.json": {
+    "rejectedBy": "schema",
+    "errorIncludes": "should be integer",
+    "basedOn": "typical.json"
+  },
+  "unknown-time-with-bounds.json": {
+    "rejectedBy": "schema",
+    "errorIncludes": "should be null",
+    "basedOn": "unknown-timing.json"
+  },
+  "missing-producer.json": {
+    "rejectedBy": "semantic",
+    "errorIncludes": "unknown producerId \"events-9\"",
+    "basedOn": "typical.json"
+  },
+  "dangling-word-reference.json": {
+    "rejectedBy": "semantic",
+    "errorIncludes": "unknown word \"w99\"",
+    "basedOn": "typical.json"
+  },
+  "past-duration.json": {
+    "rejectedBy": "semantic",
+    "errorIncludes": "transcript.words[5]: must satisfy 0 <= startMs < endMs <= 3000",
+    "basedOn": "typical.json"
+  },
+  "duplicate-word-ids.json": {
+    "rejectedBy": "semantic",
+    "errorIncludes": "duplicate id \"w2\"",
+    "basedOn": "typical.json"
+  },
+  "conflict-missing.json": {
+    "rejectedBy": "semantic",
+    "errorIncludes": "alignment.conflicts: do not match policy",
+    "basedOn": "vad-conflict.json"
+  },
+  "event-missing-conflict-id.json": {
+    "rejectedBy": "semantic",
+    "errorIncludes": "events[0].conflictIds: must list exactly",
+    "basedOn": "vad-conflict.json"
+  },
+  "wrong-producer-kind.json": {
+    "rejectedBy": "semantic",
+    "errorIncludes": "producer \"vad-1\" is vad, expected asr",
+    "basedOn": "typical.json"
+  },
+  "confidence-out-of-range.json": {
+    "rejectedBy": "schema",
+    "errorIncludes": "should be <= 1",
+    "basedOn": "typical.json"
+  },
+  "schema-version-2.json": {
+    "rejectedBy": "schema",
+    "errorIncludes": "should be equal to constant",
+    "basedOn": "typical.json"
+  }
+}
