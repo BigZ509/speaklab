@@ -1,0 +1,6 @@
+clip_alias,event_id,start_ms,end_ms,time_status,verbatim_text,label,reviewer_alias,confidence,rationale,guideline_version
+clip-a,a-1,100,220,known,"Um,",FILLED_PAUSE,reviewer-a,high,Clear vocalization,v1.0
+clip-a,a-2,300,650,known,"I— I mean, ""we’ll restart”—actually",RESTART,reviewer-a,medium,Multiword abandoned span,v1.0
+clip-a,a-3,,,unknown,[unclear],UNCLEAR,reviewer-a,low,Masked speech,v1.0
+clip-a,b-1,100,220,known,"Um,",FILLED_PAUSE,reviewer-b,high,Agrees on vocalization,v1.0
+clip-a,b-2,300,650,known,"I— I mean",NORMAL_WORD,reviewer-b,low,Disagrees on boundary/category,v1.0
