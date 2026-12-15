@@ -6,6 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const root = process.env.SPEAKLAB_ROOT || path.resolve(__dirname, '..');
+const { loadEvidenceStack } = require('./lib/evidence-stack.cjs');
 const ts = require(path.join(root, 'node_modules/typescript'));
 
 function load(file, dependencies = {}, globals = {}) {
@@ -29,7 +30,7 @@ function materialize(tree) {
 }
 
 function analysisResultView(result) {
-  const jsxRuntime = { jsx, jsxs: jsx };
+  const jsxRuntime = { jsx, jsxs: jsx, Fragment: 'Fragment' };
   const dependencies = { 'react-native': native };
   const tokens = load('components/practice/tokens.ts', dependencies);
   const feedback = load('components/practice/feedback.ts');
@@ -42,6 +43,10 @@ function analysisResultView(result) {
   dependencies['./feedback-summary'] = load('components/practice/feedback-summary.tsx', { ...dependencies, './feedback': feedback, './tokens': tokens });
   dependencies['./transcript-panel'] = load('components/practice/transcript-panel.tsx', { ...dependencies, './tokens': tokens });
   dependencies['./submission-state'] = load('components/practice/submission-state.tsx', { ...dependencies, './tokens': tokens });
+  dependencies['./analysis-details'] = load('components/practice/analysis-details.tsx', { ...dependencies, './tokens': tokens });
+  const evidence = loadEvidenceStack(load, { native, jsxRuntime });
+  dependencies['./evidence/evidence-panel'] = evidence.panel;
+  dependencies['./evidence/evidence-model'] = evidence.model;
   const component = load('components/practice/analysis-result-view.tsx', dependencies).AnalysisResultView;
   return materialize(component({ result }));
 }
@@ -89,7 +94,8 @@ test('highlights analyzer output without rewriting transcript punctuation, case 
   assert.equal(textContent(body), input.text);
   assert.deepEqual(nodes(body, 'Text').filter(n => n.props.accessibilityLabel).map(textContent),
     ['“Um,”', 'I', 'mean,']);
-  assert.match(textContent(tree), /um · Timing unavailable/);
+  // Each filler is also an evidence item; with zero-length timing it is readable but not playable.
+  assert.ok(nodes(tree, 'View').some(n => n.props.accessible && /^Possible filler\. “um”\. Timing unavailable/.test(n.props.accessibilityLabel ?? '')));
 });
 
 test('leaves mismatched transcripts readable without guessing highlight positions', () => {
@@ -104,7 +110,7 @@ test('leaves mismatched transcripts readable without guessing highlight position
 
 test('announces the filler count as one accessible phrase', () => {
   for (const [count, label] of [[0, 'No filler words detected in this response.'],
-    [1, '1 filler word detected in this response.'], [2, '2 filler words detected in this response.']]) {
+    [1, '1 possible filler word detected in this response.'], [2, '2 possible filler words detected in this response.']]) {
     const result = liveAnalysisResult();
     result.fillerEvents = Array(count).fill(result.fillerEvents[0]);
     const tree = analysisResultView(result);
@@ -148,7 +154,7 @@ test('counts every deterministic filler occurrence without changing its analysis
   const { mapLiveAnalysisResult } = load('components/practice/analysis-result.ts');
   const result = mapLiveAnalysisResult({ text: 'Um, um, you know.', words: [] }, fillers);
   assert.equal(result.fillerEvents.length, 3);
-  assert.match(textContent(analysisResultView(result)), /3filler words detected/);
+  assert.match(textContent(analysisResultView(result)), /3possible filler words detected/);
   assert.equal(fillers.get('um').length, 2);
 });
 
@@ -156,17 +162,16 @@ test('uses direct deterministic wording when no fillers are detected', () => {
   const { fillerSummaryCopy } = load('components/practice/feedback.ts');
 
   assert.equal(fillerSummaryCopy(0), 'No filler words detected in this response.');
-  assert.equal(fillerSummaryCopy(1), 'filler word detected in this response.');
+  assert.equal(fillerSummaryCopy(1), 'possible filler word detected in this response.');
 });
 
 test('feedback and transcript components expose deterministic, readable result content', () => {
   const dependencies = { react: {}, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native, './feedback': load('components/practice/feedback.ts'), './tokens': load('components/practice/tokens.ts', { 'react-native': native }) };
   const { FeedbackSummary } = load('components/practice/feedback-summary.tsx', dependencies);
   const { TranscriptPanel } = load('components/practice/transcript-panel.tsx', dependencies);
-  const feedback = FeedbackSummary({ fillerEvents: liveAnalysisResult().fillerEvents });
+  const feedback = FeedbackSummary({ count: 1 });
   const transcript = TranscriptPanel({ transcript: 'A readable response.' });
-  assert.match(nodes(feedback, 'Text').map(n => n.props.children).join(' '), /1 filler word detected/i);
-  assert.match(textContent(feedback), /um · 0\.0–0\.2 s/i);
+  assert.match(nodes(feedback, 'Text').map(n => n.props.children).join(' '), /1 possible filler word detected/i);
   assert.equal(nodes(transcript, 'Text').some(n => n.props.selectable), true);
 });
 

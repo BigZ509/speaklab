@@ -1,4 +1,4 @@
-import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { useAudioPlayer } from 'expo-audio';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, ScrollView, StyleSheet } from 'react-native';
@@ -13,6 +13,7 @@ import {
 import { getCurrentUserHistorySource } from '@/components/practice/session-history-runtime';
 import { historyErrorMessage, isValidEntry } from '@/components/practice/session-history-store';
 import { practiceTokens as t } from '@/components/practice/tokens';
+import { EVIDENCE_STATUS_INTERVAL_MS, useEvidencePlayback } from '@/hooks/use-evidence-playback';
 
 type LoadState =
   | { status: 'loading' }
@@ -26,9 +27,14 @@ export default function SessionDetailScreen() {
   const [load, setLoad] = useState<LoadState>({ status: 'loading' });
   const [reloadToken, setReloadToken] = useState(0);
 
-  const audioUri = load.status === 'ready' && load.audio.status === 'available' ? load.audio.uri : null;
-  const player = useAudioPlayer(audioUri);
-  const playerStatus = useAudioPlayerStatus(player);
+  const loadedAudio = load.status === 'ready' ? load.audio : null;
+  const player = useAudioPlayer(loadedAudio?.status === 'available' ? loadedAudio.uri : null, {
+    updateInterval: EVIDENCE_STATUS_INTERVAL_MS,
+  });
+  const playback = useEvidencePlayback(
+    player,
+    loadedAudio === null ? 'none' : loadedAudio.status === 'available' ? 'available' : loadedAudio.reason,
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -80,9 +86,7 @@ export default function SessionDetailScreen() {
           session,
           audio,
           comparison: compareAttempts(session, selectBaseline(session, allSessions)),
-          onPlay: () => {
-            if (playerStatus.isLoaded) player.play();
-          },
+          playback,
           onRepeat: () => repeatQuestion(session),
           onDelete: () => confirmDelete(session),
         };

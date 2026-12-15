@@ -393,7 +393,7 @@ function loadViews() {
   const deps = {
     ...base,
     './attempt-comparison-table': load('components/practice/attempt-comparison-table.tsx', base),
-    './analysis-result-view': { AnalysisResultView: () => jsx('AnalysisResultView', {}) },
+    './analysis-result-view': { AnalysisResultView: props => jsx('AnalysisResultView', props) },
   };
   const views = {
     './history-list-view': load('components/practice/history-list-view.tsx', deps),
@@ -459,4 +459,17 @@ test('comparison table shows a dash, not “n/a”, when there is no earlier att
   assert.match(textContent(tree), /No prior completed attempt/);
   assert.match(textContent(tree), /PreviousThis attemptΔ/);
   assert.doesNotMatch(textContent(tree), /Unavailable/);
+});
+
+test('session detail forwards one playback object to the evidence and only enables Play when audio is ready', () => {
+  const { fixtures, render } = loadViews();
+  const preview = fixtures.sl14PreviewState('detail-saved');
+  const tree = render(preview);
+  assert.equal(nodes(tree, 'AnalysisResultView')[0].props.playback, preview.state.playback);
+  assert.notEqual(button(tree, 'Play recording').props.disabled, true);
+
+  preview.state.playback = { ...preview.state.playback, status: { status: 'loading' } };
+  const loading = render(preview);
+  assert.equal(button(loading, 'Play recording').props.disabled, true);
+  assert.match(textContent(loading), /Loading audio…/);
 });

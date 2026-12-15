@@ -1,14 +1,27 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { AnalysisWord, FillerEvent } from './analysis-result';
 import { practiceSharedStyles, practiceTokens } from './tokens';
-export function TranscriptPanel({ transcript, words, fillerEvents = [] }: { transcript: string; words?: readonly AnalysisWord[]; fillerEvents?: readonly FillerEvent[] }) {
+
+type TranscriptPanelProps = {
+  transcript: string;
+  words?: readonly AnalysisWord[];
+  fillerEvents?: readonly FillerEvent[];
+};
+
+export function TranscriptPanel({ transcript, words, fillerEvents = [] }: TranscriptPanelProps) {
   const empty = !transcript.trim();
-  return <View style={[practiceSharedStyles.card, styles.card]}>
-    <Text style={practiceSharedStyles.label}>TRANSCRIPT</Text>
-    <ScrollView nestedScrollEnabled style={styles.scroll} contentContainerStyle={styles.scrollContent}>
-      <Text selectable style={[styles.body, empty && styles.empty]}>{empty ? 'No transcript text was returned. You can practice again.' : highlightedTranscript(transcript, words, fillerEvents)}</Text>
-    </ScrollView>
-  </View>;
+  const content = empty
+    ? 'No transcript text was returned. You can practice again.'
+    : highlightedTranscript(transcript, words, fillerEvents);
+
+  return (
+    <View style={[practiceSharedStyles.card, styles.card]}>
+      <Text style={practiceSharedStyles.label}>TRANSCRIPT</Text>
+      <ScrollView nestedScrollEnabled style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+        <Text selectable style={[styles.body, empty && styles.empty]}>{content}</Text>
+      </ScrollView>
+    </View>
+  );
 }
 
 function comparableWord(word: string) {
@@ -35,7 +48,11 @@ function highlightedTranscript(text: string, words: readonly AnalysisWord[] | un
   for (const [i, token] of tokens.entries()) {
     if (!highlighted.has(i)) continue;
     content.push(text.slice(cursor, token.index));
-    content.push(<Text key={i} accessibilityLabel={`Filler word: ${token[0]}`} style={styles.highlightedWord}>{token[0]}</Text>);
+    content.push(
+      <Text key={i} accessibilityLabel={`Filler word: ${token[0]}`} style={styles.highlightedWord}>
+        {token[0]}
+      </Text>,
+    );
     cursor = token.index + token[0].length;
   }
   content.push(text.slice(cursor));

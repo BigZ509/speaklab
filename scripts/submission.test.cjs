@@ -101,6 +101,7 @@ function hookHarness(transcribeAudio) {
       useAudioPlayerStatus: () => ({ isLoaded: true }),
     },
     '@/services/transcription-services': { transcribeAudio },
+    '@/utils/audio-session': { configureAudioSession: async () => true },
     '@/utils/handle-error': { errorHandling() {} }, '@/speechEngine/fillers': analyzer,
   }).default;
   // This harness intentionally invokes the hook with controlled React state.
