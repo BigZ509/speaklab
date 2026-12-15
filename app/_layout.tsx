@@ -35,6 +35,7 @@ export default function RootLayout() {
         <Stack>
           <Stack.Protected guard={!!user}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="session/[id]" options={{ title: 'Session Detail' }} />
             <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
           </Stack.Protected>
           <Stack.Protected guard={!user}>
