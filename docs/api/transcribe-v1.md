@@ -138,6 +138,20 @@ Invalid file types, oversized uploads, upstream throttling, and infrastructure e
 
 These unknowns require follow-up verification. Memory-only upload handling does not prove end-to-end data deletion.
 
+### Additional logging risk
+
+The backend logs the complete Multer req.file object.
+Because Multer uses memory storage, this object may
+include the uploaded audio buffer.
+
+This creates a risk of raw audio bytes being exposed
+through application logs, in addition to the
+transcription text already logged.
+
+Actual Railway log contents and retention require
+verification by authorized maintainers. No sensitive
+log contents should be copied into this document.
+
 ## 6. Verification Evidence
 
 | Test | Result | Evidence |
@@ -150,6 +164,22 @@ These unknowns require follow-up verification. Memory-only upload handling does 
 | Successful audio transcription | Pending | Requires synthetic test recording |
 | Transcription exception | Pending | Source-defined HTTP 500 |
 | Ownership enforcement | Not implemented in inspected route | Source review |
+
+### Authentication test limitation
+
+The missing-audio requests returned HTTP 400 both
+without authorization and with an invalid Bearer token.
+
+These tests do not establish the behavior of an
+unauthorized request containing valid audio because
+the missing-file check runs before transcription.
+
+Source inspection identified no authentication
+middleware on the current /transcribe route.
+
+A valid-audio request without authorization must be
+tested in a controlled environment after the team
+approves the test.
 
 No private recordings, Firebase ID tokens, or OpenAI API credentials are included in this document.
 
