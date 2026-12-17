@@ -22,6 +22,15 @@ const store: SessionStore = {
   async find(id) {
     if (fails) throw new Error('database unavailable');
     return records.get(id) ?? null;
+  },
+
+  async listByUser(userId, limit) {
+    if (fails) throw new Error('database unavailable');
+
+    return Array.from(records.values())
+      .filter((session) => session.userId === userId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, limit);
   }
 };
 const app = createApp(store, verifier);
@@ -65,5 +74,34 @@ describe('Week 2 session API', () => {
     const res = await request(app).post('/sessions').set(asAlice()).send({ questionId: 'q001' });
     expect(res.status).toBe(500);
     expect(res.body).toEqual({ error: 'INTERNAL_SERVER_ERROR' });
+  });
+    it('lists only sessions owned by the authenticated user', async () => {
+    await request(app).post('/sessions').set(asAlice()).send({ questionId: 'alice-q1' });
+    await request(app).post('/sessions').set(asBob()).send({ questionId: 'bob-q1' });
+    await request(app).post('/sessions').set(asAlice()).send({ questionId: 'alice-q2' });
+
+    const res = await request(app).get('/sessions').set(asAlice());
+
+    expect(res.status).toBe(200);
+    expect(res.body.sessions).toHaveLength(2);
+    expect(res.body.sessions.every(
+      (session: Session) => session.userId === 'alice-uid'
+    )).toBe(true);
+  });
+  it('rejects listing sessions without authentication', async () => {
+    const res = await request(app).get('/sessions');
+    expect(res.status).toBe(401);
+    expect(res.body).toEqual({ error: 'UNAUTHORIZED' });
+  });
+  it('returns no more than 20 sessions', async () => {
+    for (let i = 0; i < 25; i++) {
+      await request(app)
+        .post('/sessions')
+        .set(asAlice())
+        .send({ questionId: `q${i}` });
+    }
+    const res = await request(app).get('/sessions').set(asAlice());
+    expect(res.status).toBe(200);
+    expect(res.body.sessions).toHaveLength(20);
   });
 });

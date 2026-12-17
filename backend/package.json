@@ -4,17 +4,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-  "dev": "tsx watch src/server.ts",
-  "build": "tsc -p tsconfig.build.json",
-  "start": "node dist/server.js",
-  "typecheck": "tsc --noEmit",
-  "test": "vitest run"
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/server.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:integration": "firebase emulators:exec --config firebase.emulators.json --project demo-speaklab --only auth,firestore \"vitest run --config vitest.integration.config.ts\""
   },
   "dependencies": {
-    "admin": "^1.4.1",
     "express": "^5.1.0",
-    "firebase": "^13.2.0",
-    "firebase-admin": "^13.0.0",
+    "firebase-admin": "14.7.0",
     "zod": "^4.0.0"
   },
   "devDependencies": {
@@ -24,9 +23,9 @@
     "supertest": "^7.0.0",
     "tsx": "^4.0.0",
     "typescript": "^5.9.0",
-    "vitest": "^3.0.0"
+    "vitest": "5.1.2"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12.0"
   }
 }

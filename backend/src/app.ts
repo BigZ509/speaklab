@@ -15,6 +15,7 @@ export type Session = {
 export interface SessionStore {
   create(data: Omit<Session, 'id'>): Promise<Session>;
   find(id: string): Promise<Session | null>;
+  listByUser(userId: string, limit: number): Promise<Session[]>;
 }
 
 export interface TokenVerifier {
@@ -60,6 +61,15 @@ export function createApp(store: SessionStore, verifier: TokenVerifier) {
       status: 'created', transcript: '', metrics: null, version: 1
     });
     res.status(201).json(session);
+  });
+
+  app.get('/sessions', async (_req, res) => {
+    const userId = res.locals.uid as string;
+    const limit = 20;
+
+    const sessions = await store.listByUser(userId, limit);
+
+    res.json({ sessions });
   });
 
   app.get('/sessions/:id', async (req, res) => {
