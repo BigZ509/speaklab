@@ -1,5 +1,50 @@
 # Mobile Weekly Progress
 
+## Explicitly approved SL-32 Firebase auth for `/transcribe` — 2026-12-20
+
+- User explicitly approved the #32 cross-team auth change on 2026-12-20
+  (backend API/auth change outside the Week 1 mobile scope). Design:
+  `docs/superpowers/specs/2026-12-20-sl32-firebase-auth-design.md`; plan:
+  `docs/superpowers/plans/2026-12-20-sl32-firebase-auth.md`; contract:
+  `docs/contracts/transcribe-auth-v1.md`.
+- Work is on `feat/sl-32-auth` in isolated worktrees of both repositories.
+  Nothing was pushed, merged or deployed, and Railway settings were not changed.
+- Mobile: `transcribeAudio` gets the Firebase ID token before reading the
+  recording or calling `fetch`, sends `Authorization: Bearer <token>`, and maps
+  no user, token failure and HTTP 401 to sign-in copy without Firebase details.
+  Caller signature and transcript validation are unchanged. No screen changed,
+  so no Mobbin research or rendered UI inspection is claimed.
+- Backend: Firebase Admin verification middleware runs before Multer; all auth
+  failures return `401 { "error": "Authentication required" }`; only
+  `req.auth.uid` is kept; the `{ text, words }` success body is unchanged.
+  `FIREBASE_PROJECT_ID` is required (fails closed, value never echoed).
+  Revocation is not checked (no service-account key).
+- Web: the service keeps a browser `blob:` upload path with a regression test,
+  so the Expo web target is treated as supported. The Bearer header makes web
+  uploads preflighted; the backend now answers preflight for exact origins in
+  `CORS_ALLOWED_ORIGINS` and allows `Authorization`/`Content-Type`.
+- Baseline before changes: backend 1/1 tests; mobile 124/124 Node tests,
+  `npx tsc --noEmit` exit 0, `npm run lint` exit 0.
+- Verification after changes: backend `npm test` 23/23 (missing, malformed,
+  empty and rejected tokens return 401 with verifier/Multer/OpenAI counters
+  proving no parsing or transcription; valid token order is verify, Multer,
+  OpenAI; config sentinel and token/uid/transcript are absent from logs; CORS
+  preflight). Swapping the middleware order made 8 backend tests fail.
+  Mobile `node --test scripts/*.test.cjs` 128/128 (4 new auth tests, both
+  upload tests assert the header); `npx tsc --noEmit` and `npm run lint` exit 0.
+- Rollout (Technical Lead): ship mobile header first, set
+  `FIREBASE_PROJECT_ID` (and `CORS_ALLOWED_ORIGINS` for web) in Railway, then
+  merge/deploy the backend, then smoke-test 401 without a token and 200 with
+  one. GitHub shows `railway-app[bot]` production deployments of backend
+  `main` commits through `e1897c5` (2026-08-12) but none for the two later
+  `main` commits, so whether merging auto-deploys today is unconfirmed; treat a
+  merge as a possible production deploy. Live Railway validation is pending.
+- `npm audit` in the backend went from 4 to 12 advisories. All 8 new ones are
+  moderate and come from one transitive `uuid <11.1.1` chain under
+  `firebase-admin`'s Firestore/Storage dependencies, which this code does not
+  use. The four existing advisories (body-parser, multer, proxy-addr, qs) are
+  unchanged and were not addressed here.
+
 ## Explicitly requested SL-03 research — 2026-11-11
 
 - User authorized implementation of issue #10's dataset inventory on a branch.
