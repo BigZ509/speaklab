@@ -36,14 +36,17 @@ The 400 and 413 rows replace the earlier plain-text `No audio file uploaded`
 
 | Container | Content check | Accepted declared MIME types |
 |---|---|---|
-| MP4/M4A (iOS/Android `expo-audio`) | `ftyp` box, non-image brand | `audio/mp4`, `audio/x-m4a`, `audio/m4a`, `video/mp4`, `application/mp4`, `audio/mpeg` |
+| MP4/M4A (iOS/Android `expo-audio`) | `ftyp` box, known image brands rejected | `audio/mp4`, `audio/x-m4a`, `audio/m4a`, `video/mp4`, `application/mp4`, `audio/mpeg`, `audio/aac`, `audio/mp4a-latm`, `application/octet-stream`, `text/plain` |
 | WebM (Expo web `MediaRecorder`) | EBML header with DocType `webm` | `audio/webm`, `video/webm`, `application/octet-stream` |
 
 The backend detects the container from the bytes and ignores the filename, so
 the web build may keep sending `recording.m4a` for WebM content. A declared MIME
-type that does not match the detected container is rejected. The real MIME
-values sent by iOS and Android builds still need a device upload check before
-the backend change merges.
+type that does not match the detected container is rejected. `audio/mpeg`
+covers older Android MIME mappings for `.m4a`; `text/plain` covers multipart
+parts with no Content-Type header. These are container-header checks, not full
+media decoding: a recognized MP4 or WebM container may still contain an invalid
+audio stream. The real MIME values sent by iOS and Android builds still need
+device upload checks before the backend change merges.
 
 ## Mobile behavior (`services/transcription-services.ts`)
 
