@@ -1,6 +1,6 @@
 # Authenticated transcription contract v1 (SL-32)
 
-Status: **implemented on `feat/sl-32-auth` in both repositories; not deployed.**
+Status: **merged in mobile `main` and backend `main`; Railway deployment is unconfirmed.**
 Issue: [#32](https://github.com/BigZ509/speaklab/issues/32).
 Design: `docs/superpowers/specs/2026-12-20-sl32-firebase-auth-design.md`.
 
@@ -29,14 +29,14 @@ verified token.
 
 All 401 causes share one body so callers cannot learn why a token failed.
 
-### Audio validation (SL-34, backend `feat/sl-34-upload-validation`, not deployed)
+### Audio validation (SL-34, merged in backend `main`; Railway deployment is unconfirmed)
 
 The 400 and 413 rows replace the earlier plain-text `No audio file uploaded`
 400; both are now JSON. Uploads of exactly 25,000,000 bytes are accepted.
 
 | Container | Content check | Accepted declared MIME types |
 |---|---|---|
-| MP4/M4A (iOS/Android `expo-audio`) | `ftyp` box, known image brands rejected | `audio/mp4`, `audio/x-m4a`, `audio/m4a`, `video/mp4`, `application/mp4`, `audio/mpeg`, `audio/aac`, `audio/mp4a-latm`, `application/octet-stream`, `text/plain` |
+| MP4/M4A (iOS/Android `expo-file-system`) | `ftyp` box, known image brands rejected | `audio/mp4`, `audio/x-m4a`, `audio/m4a`, `video/mp4`, `application/mp4`, `audio/mpeg`, `audio/aac`, `audio/mp4a-latm`, `application/octet-stream`, `text/plain` |
 | WebM (Expo web `MediaRecorder`) | EBML header with DocType `webm` | `audio/webm`, `video/webm`, `application/octet-stream` |
 
 The backend detects the container from the bytes and ignores the filename, so
@@ -45,8 +45,8 @@ type that does not match the detected container is rejected. `audio/mpeg`
 covers older Android MIME mappings for `.m4a`; `text/plain` covers multipart
 parts with no Content-Type header. These are container-header checks, not full
 media decoding: a recognized MP4 or WebM container may still contain an invalid
-audio stream. The real MIME values sent by iOS and Android builds still need
-device upload checks before the backend change merges.
+audio stream. Device-specific MIME values remain unverified; an alias can be
+added if a supported device is observed sending another value.
 
 ## Mobile behavior (`services/transcription-services.ts`)
 
@@ -75,13 +75,12 @@ working until its ID token expires (at most one hour).
 
 ## Rollout
 
-1. Ship the mobile build that sends the Bearer header. The current production
-   backend ignores it, so nothing breaks.
-2. Configure `FIREBASE_PROJECT_ID` (and `CORS_ALLOWED_ORIGINS` for web) in
-   Railway. Not done by this change.
-3. Merge and deploy the backend. Railway has auto-deployed backend `main`
-   before; do not merge until step 2 is done.
-4. Smoke test: no token returns `401`; a signed-in app gets `200` and a
-   transcript.
+1. The mobile header change is merged to `main`.
+2. The backend auth and upload changes are merged to `main`.
+3. Confirm `FIREBASE_PROJECT_ID` (and `CORS_ALLOWED_ORIGINS` for web) in
+   Railway and verify the deployed commit. This configuration and deployment
+   have not been confirmed.
+4. Smoke test the deployed service: no token returns `401`; a signed-in app
+   gets `200` and a transcript.
 
-Clients still on a build without the header get `401` after step 3.
+Clients still on a build without the header get `401` once the backend deploys.
