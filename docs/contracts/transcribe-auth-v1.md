@@ -11,7 +11,7 @@ Design: `docs/superpowers/specs/2026-12-20-sl32-firebase-auth-design.md`.
 | Part | Value |
 |---|---|
 | `Authorization` header | `Bearer <Firebase ID token>`, from `auth.currentUser.getIdToken()` |
-| Body | `multipart/form-data`, audio file in field `audio`, filename `recording.m4a` |
+| Body | `multipart/form-data`, exactly one audio file in field `audio` (filename `recording.m4a`) and no other fields |
 | `Content-Type` header | Set by `fetch` (includes the multipart boundary); the app does not set it |
 
 The app never sends a user ID. The backend takes identity only from the
@@ -22,11 +22,28 @@ verified token.
 | Case | Status | Body |
 |---|---|---|
 | Missing, malformed, invalid, expired or wrong-project token | `401` | `{ "error": "Authentication required" }` |
-| Authenticated, no `audio` file | `400` | `No audio file uploaded` (text) |
+| Authenticated; missing, empty, unsupported or mislabeled audio, or malformed multipart (SL-34) | `400` | `{ "error": "Invalid audio upload" }` |
+| Authenticated; audio file larger than 25,000,000 bytes (SL-34) | `413` | `{ "error": "Audio upload exceeds 25 MB limit" }` |
 | Success | `200` | `{ "text": string, "words": [{ "word": string, "start": number, "end": number }] }` — unchanged |
 | Upstream transcription failure | `500` | `{ "error": "Transcription failed" }` |
 
 All 401 causes share one body so callers cannot learn why a token failed.
+
+### Audio validation (SL-34, backend `feat/sl-34-upload-validation`, not deployed)
+
+The 400 and 413 rows replace the earlier plain-text `No audio file uploaded`
+400; both are now JSON. Uploads of exactly 25,000,000 bytes are accepted.
+
+| Container | Content check | Accepted declared MIME types |
+|---|---|---|
+| MP4/M4A (iOS/Android `expo-audio`) | `ftyp` box, non-image brand | `audio/mp4`, `audio/x-m4a`, `audio/m4a`, `video/mp4`, `application/mp4`, `audio/mpeg` |
+| WebM (Expo web `MediaRecorder`) | EBML header with DocType `webm` | `audio/webm`, `video/webm`, `application/octet-stream` |
+
+The backend detects the container from the bytes and ignores the filename, so
+the web build may keep sending `recording.m4a` for WebM content. A declared MIME
+type that does not match the detected container is rejected. The real MIME
+values sent by iOS and Android builds still need a device upload check before
+the backend change merges.
 
 ## Mobile behavior (`services/transcription-services.ts`)
 
@@ -37,7 +54,7 @@ The token is obtained before the recording is read or any request is made.
 | No signed-in user | no | "Please sign in to submit your recording." |
 | `getIdToken()` fails (network, refresh) or returns empty | no | "We couldn't confirm your sign-in. Check your connection, or sign in again and retry." |
 | Server returns `401` | yes | "Your session has expired. Please sign in again and retry." |
-| Other HTTP failure | yes | "Transcription failed (HTTP <status>). Please try again." (unchanged) |
+| Other HTTP failure, including `400` and `413` | yes | "Transcription failed (HTTP <status>). Please try again." (unchanged) |
 
 Firebase error details are never shown. The existing submission error state in
 `hooks/use-audio-recording.ts` displays these messages and allows retry.
