@@ -1,0 +1,206 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:speaklab:speech-timeline:v1",
+  "title": "SpeakLab Speech Timeline v1",
+  "description": "One recording clock (integer ms, half-open intervals) for ASR words, VAD speech intervals and derived speech events, with producer provenance. Structural rules only; cross-field rules are in docs/contracts/speech-timeline-v1.md and speechEngine/timeline/speech-timeline.ts. Unknown extra properties are allowed and must be ignored by v1 readers.",
+  "type": "object",
+  "required": ["schemaVersion", "analysisId", "recording", "producers", "transcript", "speech", "events", "alignment"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "analysisId": { "$ref": "#/definitions/id" },
+    "recording": {
+      "type": "object",
+      "required": ["recordingId", "durationMs"],
+      "properties": {
+        "recordingId": { "$ref": "#/definitions/id" },
+        "durationMs": { "$ref": "#/definitions/ms" },
+        "mimeType": { "type": ["string", "null"] },
+        "createdAt": { "type": ["string", "null"], "format": "date-time" },
+        "sha256": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "producers": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["producerId", "kind", "provider", "model", "modelVersion", "configVersion"],
+        "properties": {
+          "producerId": { "$ref": "#/definitions/id" },
+          "kind": { "enum": ["asr", "vad", "event-detector"] },
+          "provider": { "type": ["string", "null"] },
+          "model": { "type": ["string", "null"] },
+          "modelVersion": { "type": ["string", "null"] },
+          "configVersion": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "transcript": {
+      "oneOf": [
+        { "$ref": "#/definitions/unavailable" },
+        {
+          "type": "object",
+          "required": ["status", "layerId", "producerId", "text", "words"],
+          "properties": {
+            "status": { "const": "available" },
+            "layerId": { "$ref": "#/definitions/id" },
+            "producerId": { "$ref": "#/definitions/id" },
+            "text": { "type": "string" },
+            "words": {
+              "type": "array",
+              "items": {
+                "allOf": [
+                  { "$ref": "#/definitions/timing" },
+                  {
+                    "type": "object",
+                    "required": ["id", "text", "confidence"],
+                    "properties": {
+                      "id": { "$ref": "#/definitions/id" },
+                      "text": { "type": "string", "minLength": 1 },
+                      "confidence": { "$ref": "#/definitions/confidence" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "speech": {
+      "oneOf": [
+        { "$ref": "#/definitions/unavailable" },
+        {
+          "type": "object",
+          "required": ["status", "layerId", "producerId", "coverage", "intervals"],
+          "properties": {
+            "status": { "const": "available" },
+            "layerId": { "$ref": "#/definitions/id" },
+            "producerId": { "$ref": "#/definitions/id" },
+            "coverage": { "$ref": "#/definitions/span" },
+            "intervals": {
+              "type": "array",
+              "items": {
+                "allOf": [
+                  { "$ref": "#/definitions/span" },
+                  {
+                    "type": "object",
+                    "required": ["id", "confidence"],
+                    "properties": {
+                      "id": { "$ref": "#/definitions/id" },
+                      "confidence": { "$ref": "#/definitions/confidence" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "allOf": [
+          { "$ref": "#/definitions/timing" },
+          {
+            "type": "object",
+            "required": ["id", "type", "text", "producerId", "basis", "sourceLayerIds", "wordIds", "confidence", "conflictIds"],
+            "properties": {
+              "id": { "$ref": "#/definitions/id" },
+              "type": {
+                "enum": ["FILLED_PAUSE", "REPETITION", "RESTART", "DISCOURSE_MARKER", "CONTEXTUAL_FILLER", "FILLER_CANDIDATE", "PAUSE"]
+              },
+              "text": { "type": ["string", "null"] },
+              "producerId": { "$ref": "#/definitions/id" },
+              "basis": { "enum": ["model-prediction", "derived-rule"] },
+              "sourceLayerIds": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/id" } },
+              "wordIds": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/definitions/id" } },
+              "confidence": { "$ref": "#/definitions/confidence" },
+              "conflictIds": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/definitions/id" } }
+            }
+          }
+        ]
+      }
+    },
+    "alignment": {
+      "oneOf": [
+        { "$ref": "#/definitions/unavailable" },
+        {
+          "type": "object",
+          "required": ["status", "policyVersion", "toleranceMs", "transcriptLayerId", "speechLayerId", "conflicts"],
+          "properties": {
+            "status": { "const": "available" },
+            "policyVersion": { "type": "string", "minLength": 1 },
+            "toleranceMs": { "$ref": "#/definitions/ms" },
+            "transcriptLayerId": { "$ref": "#/definitions/id" },
+            "speechLayerId": { "$ref": "#/definitions/id" },
+            "conflicts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["id", "kind", "wordId", "gapStartMs", "gapEndMs", "overlapMs", "wordDurationMs"],
+                "properties": {
+                  "id": { "$ref": "#/definitions/id" },
+                  "kind": { "const": "word-in-vad-silence" },
+                  "wordId": { "$ref": "#/definitions/id" },
+                  "gapStartMs": { "$ref": "#/definitions/ms" },
+                  "gapEndMs": { "$ref": "#/definitions/ms" },
+                  "overlapMs": { "type": "integer", "minimum": 1 },
+                  "wordDurationMs": { "type": "integer", "minimum": 1 }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "definitions": {
+    "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "ms": { "type": "integer", "minimum": 0 },
+    "confidence": {
+      "description": "0..1, or null when the producer gives none. Null means unknown, not zero.",
+      "oneOf": [{ "type": "null" }, { "type": "number", "minimum": 0, "maximum": 1 }]
+    },
+    "span": {
+      "type": "object",
+      "required": ["startMs", "endMs"],
+      "properties": {
+        "startMs": { "$ref": "#/definitions/ms" },
+        "endMs": { "$ref": "#/definitions/ms" }
+      }
+    },
+    "timing": {
+      "description": "Known timing is a half-open [startMs, endMs) interval on the recording clock. Unknown timing has both bounds null; it is never 0.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["timeStatus", "startMs", "endMs"],
+          "properties": {
+            "timeStatus": { "const": "known" },
+            "startMs": { "$ref": "#/definitions/ms" },
+            "endMs": { "$ref": "#/definitions/ms" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["timeStatus", "startMs", "endMs"],
+          "properties": {
+            "timeStatus": { "const": "unknown" },
+            "startMs": { "type": "null" },
+            "endMs": { "type": "null" }
+          }
+        }
+      ]
+    },
+    "unavailable": {
+      "type": "object",
+      "required": ["status", "reason"],
+      "properties": {
+        "status": { "const": "unavailable" },
+        "reason": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

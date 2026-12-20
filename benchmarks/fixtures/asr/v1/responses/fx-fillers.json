@@ -1,0 +1,14 @@
+{
+  "http_status": 200,
+  "body": {
+    "text": "Um, I I owned the rollout.",
+    "words": [
+      { "word": "Um,", "start": 0.2, "end": 0.45 },
+      { "word": "I", "start": 0.9, "end": 1.0 },
+      { "word": "I", "start": 1.0, "end": 1.1 },
+      { "word": "owned", "start": 1.15, "end": 1.5 },
+      { "word": "the", "start": 1.5, "end": 1.6 },
+      { "word": "rollout.", "start": 1.6, "end": 1.95 }
+    ]
+  }
+}

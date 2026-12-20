@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "analysisId": "demo-run-conflict",
+  "recording": { "recordingId": "demo-rec-conflict", "durationMs": 2000, "mimeType": "audio/mp4", "createdAt": null, "sha256": null },
+  "producers": [
+    { "producerId": "asr-1", "kind": "asr", "provider": "synthetic", "model": "demo-asr", "modelVersion": "1", "configVersion": "pilot-1" },
+    { "producerId": "vad-1", "kind": "vad", "provider": "synthetic", "model": "demo-vad", "modelVersion": "1", "configVersion": "pilot-1" },
+    { "producerId": "events-1", "kind": "event-detector", "provider": "synthetic", "model": "demo-events", "modelVersion": "1", "configVersion": "pilot-1" }
+  ],
+  "transcript": {
+    "status": "available",
+    "layerId": "words-1",
+    "producerId": "asr-1",
+    "text": "Um. Okay.",
+    "words": [
+      { "id": "w1", "text": "Um.", "timeStatus": "known", "startMs": 800, "endMs": 1000, "confidence": 0.61 },
+      { "id": "w2", "text": "Okay.", "timeStatus": "known", "startMs": 1150, "endMs": 1950, "confidence": 0.95 }
+    ]
+  },
+  "speech": {
+    "status": "available",
+    "layerId": "speech-1",
+    "producerId": "vad-1",
+    "coverage": { "startMs": 0, "endMs": 2000 },
+    "intervals": [
+      { "id": "s1", "startMs": 0, "endMs": 700, "confidence": 0.91 },
+      { "id": "s2", "startMs": 1100, "endMs": 1900, "confidence": 0.94 }
+    ]
+  },
+  "events": [
+    {
+      "id": "e1", "type": "FILLED_PAUSE", "text": "Um.", "producerId": "events-1", "basis": "model-prediction",
+      "sourceLayerIds": ["words-1"], "wordIds": ["w1"],
+      "timeStatus": "known", "startMs": 800, "endMs": 1000, "confidence": 0.55, "conflictIds": ["c1"]
+    }
+  ],
+  "alignment": {
+    "status": "available",
+    "policyVersion": "overlap-v1-pilot",
+    "toleranceMs": 50,
+    "transcriptLayerId": "words-1",
+    "speechLayerId": "speech-1",
+    "conflicts": [
+      { "id": "c1", "kind": "word-in-vad-silence", "wordId": "w1", "gapStartMs": 700, "gapEndMs": 1100, "overlapMs": 200, "wordDurationMs": 200 }
+    ]
+  }
+}

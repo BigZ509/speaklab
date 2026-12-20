@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "condition": "a-baseline",
+  "adapter": "backend",
+  "endpoint": "http://127.0.0.1:3000/transcribe",
+  "contract_version": "pending-sl02",
+  "backend_revision": "speaklab-backend@<commit>",
+  "model": "whisper-1",
+  "model_version": null,
+  "preprocessing": "passthrough-v1",
+  "prompt": null,
+  "settings": { "response_format": "verbose_json", "timestamp_granularities": ["word"] },
+  "upstream_retries_assumed": 2,
+  "timeout_seconds": 120,
+  "pricing": {
+    "usd_per_minute": "0.006",
+    "currency": "USD",
+    "as_of": "2026-12-15",
+    "source": "https://developers.openai.com/api/docs/models/whisper-1",
+    "billing_rounding": "assumed per-second, rounded up"
+  },
+  "processing_rights": { "confirmed_by": null, "confirmed_on": null, "scope": null },
+  "limits": {
+    "max_clips": 3,
+    "max_total_seconds": 120,
+    "max_bytes": 25000000,
+    "max_cost_usd": "0.05",
+    "max_retries": 0,
+    "concurrency": 1
+  }
+}

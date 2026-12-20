@@ -1,0 +1,178 @@
+{
+  "schemaVersion": 1,
+  "analysisId": "invalid-decimal-ms",
+  "recording": {
+    "recordingId": "demo-rec-typical",
+    "durationMs": 3000,
+    "mimeType": "audio/mp4",
+    "createdAt": "2026-12-15T10:00:00Z",
+    "sha256": null
+  },
+  "producers": [
+    {
+      "producerId": "asr-1",
+      "kind": "asr",
+      "provider": "synthetic",
+      "model": "demo-asr",
+      "modelVersion": "1",
+      "configVersion": "pilot-1"
+    },
+    {
+      "producerId": "vad-1",
+      "kind": "vad",
+      "provider": "synthetic",
+      "model": "demo-vad",
+      "modelVersion": "1",
+      "configVersion": "pilot-1"
+    },
+    {
+      "producerId": "events-1",
+      "kind": "event-detector",
+      "provider": "synthetic",
+      "model": "demo-events",
+      "modelVersion": "1",
+      "configVersion": "pilot-1"
+    }
+  ],
+  "transcript": {
+    "status": "available",
+    "layerId": "words-1",
+    "producerId": "asr-1",
+    "text": "Um, I I owned the rollout.",
+    "words": [
+      {
+        "id": "w1",
+        "text": "Um,",
+        "timeStatus": "known",
+        "startMs": 200.5,
+        "endMs": 450,
+        "confidence": 0.82
+      },
+      {
+        "id": "w2",
+        "text": "I",
+        "timeStatus": "known",
+        "startMs": 900,
+        "endMs": 1000,
+        "confidence": 0.97
+      },
+      {
+        "id": "w3",
+        "text": "I",
+        "timeStatus": "known",
+        "startMs": 1000,
+        "endMs": 1100,
+        "confidence": 0.96
+      },
+      {
+        "id": "w4",
+        "text": "owned",
+        "timeStatus": "known",
+        "startMs": 1150,
+        "endMs": 1500,
+        "confidence": 0.99
+      },
+      {
+        "id": "w5",
+        "text": "the",
+        "timeStatus": "known",
+        "startMs": 1500,
+        "endMs": 1600,
+        "confidence": 0.99
+      },
+      {
+        "id": "w6",
+        "text": "rollout.",
+        "timeStatus": "known",
+        "startMs": 1600,
+        "endMs": 2200,
+        "confidence": 0.98
+      }
+    ]
+  },
+  "speech": {
+    "status": "available",
+    "layerId": "speech-1",
+    "producerId": "vad-1",
+    "coverage": {
+      "startMs": 0,
+      "endMs": 3000
+    },
+    "intervals": [
+      {
+        "id": "s1",
+        "startMs": 150,
+        "endMs": 500,
+        "confidence": 0.93
+      },
+      {
+        "id": "s2",
+        "startMs": 850,
+        "endMs": 2300,
+        "confidence": 0.95
+      }
+    ]
+  },
+  "events": [
+    {
+      "id": "e1",
+      "type": "FILLED_PAUSE",
+      "text": "Um,",
+      "producerId": "events-1",
+      "basis": "model-prediction",
+      "sourceLayerIds": [
+        "words-1"
+      ],
+      "wordIds": [
+        "w1"
+      ],
+      "timeStatus": "known",
+      "startMs": 200,
+      "endMs": 450,
+      "confidence": 0.8,
+      "conflictIds": []
+    },
+    {
+      "id": "e2",
+      "type": "REPETITION",
+      "text": "I",
+      "producerId": "events-1",
+      "basis": "model-prediction",
+      "sourceLayerIds": [
+        "words-1"
+      ],
+      "wordIds": [
+        "w2"
+      ],
+      "timeStatus": "known",
+      "startMs": 900,
+      "endMs": 1000,
+      "confidence": 0.74,
+      "conflictIds": []
+    },
+    {
+      "id": "e3",
+      "type": "PAUSE",
+      "text": null,
+      "producerId": "events-1",
+      "basis": "derived-rule",
+      "sourceLayerIds": [
+        "speech-1"
+      ],
+      "wordIds": [],
+      "timeStatus": "known",
+      "startMs": 500,
+      "endMs": 850,
+      "confidence": null,
+      "conflictIds": []
+    }
+  ],
+  "alignment": {
+    "status": "available",
+    "policyVersion": "overlap-v1-pilot",
+    "toleranceMs": 50,
+    "transcriptLayerId": "words-1",
+    "speechLayerId": "speech-1",
+    "conflicts": []
+  }
+}

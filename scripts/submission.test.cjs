@@ -24,8 +24,15 @@ function load(file, dependencies = {}, globals = {}) {
 const transcript = { text: 'um hello', words: [
   { word: 'um', start: 0, end: 0.3 }, { word: 'hello', start: 0.4, end: 1 },
 ] };
-function service(response) {
-  return load('services/transcription-services.ts', { 'expo-file-system': { File: class extends Blob { constructor() { super(['audio']); } } } }, {
+// Signed-in Firebase user used by every service load unless a test overrides it.
+function signedIn(token = 'test-id-token') {
+  return { auth: { currentUser: { getIdToken: async () => token } } };
+}
+function service(response, firebase = signedIn()) {
+  return load('services/transcription-services.ts', {
+    'expo-file-system': { File: class extends Blob { constructor() { super(['audio']); } } },
+    '@/firebase/config': firebase,
+  }, {
     Blob, FormData: class { append() {} }, fetch: async () => response,
   }).transcribeAudio;
 }
@@ -33,11 +40,15 @@ test('uploads recording bytes as a standard multipart file with the existing bac
   const bytes = new Uint8Array([1, 2, 3, 4]);
   const transcribe = load('services/transcription-services.ts', {
     'expo-file-system': { File: class extends Blob { constructor(uri) { assert.equal(uri, 'file:///recording.m4a'); super([bytes], { type: 'audio/mp4' }); } slice() { throw new Error('Native File.slice relies on unsupported React Native typed-array blobs'); } } },
+    '@/firebase/config': signedIn('native-id-token'),
   }, {
     Blob, FormData,
     fetch: async (url, options) => {
       assert.equal(url, 'https://speaklab-backend-production.up.railway.app/transcribe');
       assert.equal(options.method, 'POST');
+      // Only Authorization is set; fetch adds the multipart Content-Type boundary.
+      assert.deepEqual(Object.keys(options.headers), ['Authorization']);
+      assert.equal(options.headers.Authorization, 'Bearer native-id-token');
       const audio = options.body.get('audio');
       assert.ok(audio instanceof Blob);
       assert.equal(audio.name, 'recording.m4a');
@@ -53,10 +64,12 @@ test('uploads a browser recording blob without invoking the native file API', as
   const recording = new Blob(['browser audio'], { type: 'audio/webm' });
   const transcribe = load('services/transcription-services.ts', {
     'expo-file-system': { File: class { constructor() { throw new Error('Native file API used for a browser recording'); } } },
+    '@/firebase/config': signedIn('browser-id-token'),
   }, {
     Blob, FormData,
     fetch: async (url, options) => {
       if (url === 'blob:recording') return { blob: async () => recording };
+      assert.equal(options.headers.Authorization, 'Bearer browser-id-token');
       assert.equal(options.body.get('audio').name, 'recording.m4a');
       assert.equal(await options.body.get('audio').text(), 'browser audio');
       return { ok: true, json: async () => transcript };
@@ -70,6 +83,41 @@ test('returns a valid transcript', async () => {
 });
 test('rejects HTTP failure before interpreting its body as a transcript', async () => {
   await assert.rejects(service({ ok: false, status: 503, json: async () => ({ error: 'Unavailable' }) })('recording'), /503/);
+});
+test('no signed-in user is rejected before reading the recording or uploading', async () => {
+  let fetches = 0;
+  const transcribe = load('services/transcription-services.ts', {
+    'expo-file-system': { File: class { constructor() { throw new Error('Recording read without a signed-in user'); } } },
+    '@/firebase/config': { auth: { currentUser: null } },
+  }, {
+    Blob, FormData, fetch: async () => { fetches++; return { ok: true, json: async () => transcript }; },
+  }).transcribeAudio;
+  await assert.rejects(transcribe('blob:recording'), /sign in/i);
+  await assert.rejects(transcribe('file:///recording.m4a'), /sign in/i);
+  assert.equal(fetches, 0);
+});
+test('token refresh failure gets safe sign-in copy and never uploads', async () => {
+  let fetches = 0;
+  const networkDetail = 'auth/network-request-failed sentinel';
+  const transcribe = load('services/transcription-services.ts', {
+    'expo-file-system': { File: class extends Blob { constructor() { super(['audio']); } } },
+    '@/firebase/config': { auth: { currentUser: { getIdToken: async () => { throw new Error(networkDetail); } } } },
+  }, {
+    Blob, FormData, fetch: async () => { fetches++; return { ok: true, json: async () => transcript }; },
+  }).transcribeAudio;
+  const error = await transcribe('file:///recording.m4a').then(() => null, e => e);
+  assert.match(error.message, /sign in/i);
+  assert.equal(error.message.includes(networkDetail), false);
+  assert.equal(fetches, 0);
+});
+test('empty ID token is treated as a sign-in failure', async () => {
+  await assert.rejects(service({ ok: true, json: async () => transcript }, signedIn(''))('recording'), /sign in/i);
+});
+test('HTTP 401 asks the user to sign in again', async () => {
+  const error = await service({ ok: false, status: 401, json: async () => ({ error: 'Authentication required' }) })('recording')
+    .then(() => null, e => e);
+  assert.match(error.message, /sign in again/i);
+  assert.doesNotMatch(error.message, /401/);
 });
 for (const [name, data] of [
   ['missing words', { text: 'hello' }],
@@ -89,6 +137,7 @@ function hookHarness(transcribeAudio) {
       return [slots[index], value => { slots[index] = value; }]; },
     useRef(initial) { const index = cursor++; if (!(index in slots)) slots[index] = { current: initial }; return slots[index]; },
     useEffect() {},
+    useCallback(fn) { return fn; },
   };
   const recorder = { uri: 'recording.m4a', prepareToRecordAsync: async () => {}, record() {}, stop: async () => {} };
   const analyzer = load('speechEngine/fillers.ts', { react });
@@ -100,6 +149,7 @@ function hookHarness(transcribeAudio) {
       useAudioPlayerStatus: () => ({ isLoaded: true }),
     },
     '@/services/transcription-services': { transcribeAudio },
+    '@/utils/audio-session': { configureAudioSession: async () => true },
     '@/utils/handle-error': { errorHandling() {} }, '@/speechEngine/fillers': analyzer,
   }).default;
   // This harness intentionally invokes the hook with controlled React state.
@@ -152,4 +202,22 @@ test('no recording does not submit', async () => {
   let calls = 0; const h = hookHarness(async () => { calls++; return transcript; });
   await h.render().submitRecording(); assert.equal(calls, 0);
   assert.equal(h.render().isSubmitted, false);
+});
+test('resetSession clears a finished attempt but never discards an in-progress submission', async () => {
+  const done = await recorded(async () => transcript);
+  await done.render().submitRecording();
+  done.render().resetSession();
+  const cleared = done.render();
+  assert.equal(cleared.recordingAudio, null);
+  assert.equal(cleared.transcriptText, null);
+  assert.equal(cleared.submissionStatus, 'idle');
+
+  let resolve;
+  const pending = await recorded(() => new Promise(r => { resolve = r; }));
+  const submitting = pending.render().submitRecording();
+  pending.render().resetSession();
+  assert.equal(pending.render().recordingAudio, 'recording.m4a');
+  assert.equal(pending.render().submissionStatus, 'submitting');
+  resolve(transcript); await submitting;
+  assert.equal(pending.render().isSubmitted, true);
 });

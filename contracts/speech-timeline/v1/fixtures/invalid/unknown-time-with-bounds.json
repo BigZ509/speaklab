@@ -1,0 +1,149 @@
+{
+  "schemaVersion": 1,
+  "analysisId": "invalid-unknown-time-with-bounds",
+  "recording": {
+    "recordingId": "demo-rec-unknown",
+    "durationMs": 2000,
+    "mimeType": "audio/mp4",
+    "createdAt": null,
+    "sha256": null
+  },
+  "producers": [
+    {
+      "producerId": "asr-1",
+      "kind": "asr",
+      "provider": "synthetic",
+      "model": "demo-asr",
+      "modelVersion": "1",
+      "configVersion": null
+    },
+    {
+      "producerId": "events-1",
+      "kind": "event-detector",
+      "provider": "synthetic",
+      "model": "demo-events",
+      "modelVersion": "1",
+      "configVersion": null
+    }
+  ],
+  "transcript": {
+    "status": "available",
+    "layerId": "words-1",
+    "producerId": "asr-1",
+    "text": "So, um we like shipped it.",
+    "words": [
+      {
+        "id": "w1",
+        "text": "So,",
+        "timeStatus": "known",
+        "startMs": 100,
+        "endMs": 300,
+        "confidence": null
+      },
+      {
+        "id": "w2",
+        "text": "um",
+        "timeStatus": "unknown",
+        "startMs": 400,
+        "endMs": null,
+        "confidence": null
+      },
+      {
+        "id": "w3",
+        "text": "we",
+        "timeStatus": "known",
+        "startMs": 700,
+        "endMs": 850,
+        "confidence": null
+      },
+      {
+        "id": "w4",
+        "text": "like",
+        "timeStatus": "known",
+        "startMs": 900,
+        "endMs": 1100,
+        "confidence": null
+      },
+      {
+        "id": "w5",
+        "text": "shipped",
+        "timeStatus": "known",
+        "startMs": 1150,
+        "endMs": 1600,
+        "confidence": null
+      },
+      {
+        "id": "w6",
+        "text": "it.",
+        "timeStatus": "known",
+        "startMs": 1600,
+        "endMs": 1800,
+        "confidence": null
+      }
+    ]
+  },
+  "speech": {
+    "status": "unavailable",
+    "reason": "VAD not run for this analysis."
+  },
+  "events": [
+    {
+      "id": "e1",
+      "type": "DISCOURSE_MARKER",
+      "text": "So,",
+      "producerId": "events-1",
+      "basis": "model-prediction",
+      "sourceLayerIds": [
+        "words-1"
+      ],
+      "wordIds": [
+        "w1"
+      ],
+      "timeStatus": "known",
+      "startMs": 100,
+      "endMs": 300,
+      "confidence": 0.7,
+      "conflictIds": []
+    },
+    {
+      "id": "e2",
+      "type": "FILLED_PAUSE",
+      "text": "um",
+      "producerId": "events-1",
+      "basis": "model-prediction",
+      "sourceLayerIds": [
+        "words-1"
+      ],
+      "wordIds": [
+        "w2"
+      ],
+      "timeStatus": "unknown",
+      "startMs": null,
+      "endMs": null,
+      "confidence": 0.9,
+      "conflictIds": []
+    },
+    {
+      "id": "e3",
+      "type": "CONTEXTUAL_FILLER",
+      "text": "like",
+      "producerId": "events-1",
+      "basis": "model-prediction",
+      "sourceLayerIds": [
+        "words-1"
+      ],
+      "wordIds": [
+        "w4"
+      ],
+      "timeStatus": "known",
+      "startMs": 900,
+      "endMs": 1100,
+      "confidence": 0.4,
+      "conflictIds": []
+    }
+  ],
+  "alignment": {
+    "status": "unavailable",
+    "reason": "No speech layer to align against."
+  }
+}

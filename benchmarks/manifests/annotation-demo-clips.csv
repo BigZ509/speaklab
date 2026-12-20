@@ -1,0 +1,7 @@
+clip_alias,local_audio_path,duration_ms,duration_provenance,split_label,reviewer_alias,annotation_status,playback_notes
+clip-a,local/audio-a.wav,2000,synthetic,train,reviewer-a,complete,Millisecond player
+clip-a,local/audio-a.wav,2000,synthetic,train,reviewer-b,complete,Millisecond player
+clip-b,local/audio-b.wav,1200,synthetic,dev,reviewer-a,complete,No events
+clip-b,local/audio-b.wav,1200,synthetic,dev,reviewer-b,complete,No events
+clip-a,local/audio-a.wav,2000,synthetic,train,adjudicated,complete,Synthetic resolved gold
+clip-b,local/audio-b.wav,1200,synthetic,dev,adjudicated,complete,No resolved events

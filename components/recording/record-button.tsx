@@ -1,42 +1,137 @@
+import { useLocalSearchParams } from 'expo-router';
+import { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import useAudioRecording from '../../hooks/use-audio-recording';
-import { FeedbackSummary } from '@/components/practice/feedback-summary';
+import { useResetOnRepeat, useSaveAttemptToHistory } from '@/hooks/use-attempt-history';
+import { useRecordingPlayback } from '@/hooks/use-recording-playback';
+import { AnalysisResultView } from '@/components/practice/analysis-result-view';
+import { mapLiveAnalysisResult, type AnalysisResult } from '@/components/practice/analysis-result';
+import { AttemptComparisonTable } from '@/components/practice/attempt-comparison-table';
+import type { EvidencePlaybackView } from '@/components/practice/evidence/evidence-panel';
 import { PracticeSession } from '@/components/practice/practice-session';
+import { getQuestionById } from '@/components/practice/questions';
 import { RecordingControl } from '@/components/practice/recording-control';
 import { RecordingReviewBar } from '@/components/practice/recording-review-bar';
-import { ResultsHeader } from '@/components/practice/results-header';
+import type { AttemptComparison } from '@/components/practice/session-history';
 import { SubmissionState } from '@/components/practice/submission-state';
-import { TranscriptPanel } from '@/components/practice/transcript-panel';
 import { practiceTokens } from '@/components/practice/tokens';
 
+/** The Home practice screen: record an answer, submit it, then review the results. */
 export function RecordButton() {
-  const { isRecording, startRecording, stopRecording, recordingAudio, replayRecording, submitRecording, transcriptText, isSubmitted, submissionStatus, submissionError, fillerResults, hasMicrophonePermission, recordingDurationSeconds } = useAudioRecording();
+  const { questionId, attempt } = useLocalSearchParams<{ questionId?: string; attempt?: string }>();
+  const question = getQuestionById(questionId);
+  const recording = useAudioRecording();
+  const playback = useRecordingPlayback(recording.recordingAudio);
 
-  return <SafeAreaView edges={['top']} style={styles.safe}>
-    <ScrollView contentContainerStyle={styles.screen}>
-      {isSubmitted ? <View style={styles.results}>
-        <ResultsHeader />
-        <FeedbackSummary fillerResults={fillerResults} />
-        <TranscriptPanel transcript={transcriptText?.text ?? ''} />
-        <Pressable accessibilityRole="button" accessibilityLabel="Practice again" onPress={startRecording} style={styles.again}>
-          <Text style={styles.againText}>Practice again</Text>
-        </Pressable>
-      </View> : <PracticeSession>
-        {hasMicrophonePermission === false && <SubmissionState type="permission" onRetry={startRecording} />}
-        {hasMicrophonePermission !== false && !recordingAudio && <RecordingControl isRecording={isRecording} elapsedSeconds={recordingDurationSeconds} onPress={isRecording ? stopRecording : startRecording} />}
-        {recordingAudio && !isRecording && <RecordingReviewBar submitting={submissionStatus === 'submitting'} onReplay={replayRecording} onReplace={startRecording} onSubmit={submitRecording} />}
-        {submissionStatus === 'submitting' && <SubmissionState type="submitting" />}
-        {submissionStatus === 'error' && <SubmissionState type="error" message={submissionError ?? undefined} onRetry={submitRecording} />}
-      </PracticeSession>}
-    </ScrollView>
-  </SafeAreaView>;
+  const { transcriptText, fillerResults } = recording;
+  const analysisResult = useMemo(
+    () => mapLiveAnalysisResult(transcriptText ?? { text: '', words: [] }, fillerResults),
+    [transcriptText, fillerResults],
+  );
+
+  useResetOnRepeat(attempt, recording.resetSession);
+  const { comparison, saveFailed } = useSaveAttemptToHistory({
+    // One successful submission = one recording answered for one question.
+    attemptKey: recording.isSubmitted ? `${question.id}|${recording.recordingAudio ?? 'no-audio'}` : null,
+    question,
+    analysis: analysisResult,
+    durationSeconds: recording.recordingDurationSeconds,
+    audioUri: recording.recordingAudio,
+  });
+
+  return (
+    <SafeAreaView edges={['top']} style={styles.safe}>
+      <ScrollView contentContainerStyle={styles.screen}>
+        {recording.isSubmitted ? (
+          <ResultsSection
+            result={analysisResult}
+            playback={playback.evidence}
+            comparison={comparison}
+            saveFailed={saveFailed}
+            onPracticeAgain={recording.startRecording}
+          />
+        ) : (
+          <PracticeSession prompt={question.text}>
+            {recording.hasMicrophonePermission === false && (
+              <SubmissionState type="permission" onRetry={recording.startRecording} />
+            )}
+
+            {recording.hasMicrophonePermission !== false && !recording.recordingAudio && (
+              <RecordingControl
+                isRecording={recording.isRecording}
+                elapsedSeconds={recording.recordingDurationSeconds}
+                onPress={recording.isRecording ? recording.stopRecording : recording.startRecording}
+              />
+            )}
+
+            {recording.recordingAudio && !recording.isRecording && (
+              <RecordingReviewBar
+                submitting={recording.submissionStatus === 'submitting'}
+                onReplay={playback.replay}
+                onReplace={recording.startRecording}
+                onSubmit={recording.submitRecording}
+              />
+            )}
+
+            {recording.submissionStatus === 'submitting' && <SubmissionState type="submitting" />}
+
+            {recording.submissionStatus === 'error' && (
+              <SubmissionState
+                type="error"
+                message={recording.submissionError ?? undefined}
+                onRetry={recording.submitRecording}
+              />
+            )}
+          </PracticeSession>
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+type ResultsSectionProps = {
+  result: AnalysisResult;
+  playback: EvidencePlaybackView;
+  comparison: AttemptComparison | null;
+  saveFailed: boolean;
+  onPracticeAgain: () => void;
+};
+
+function ResultsSection({ result, playback, comparison, saveFailed, onPracticeAgain }: ResultsSectionProps) {
+  return (
+    <View style={styles.results}>
+      <AnalysisResultView result={result} playback={playback} />
+      {comparison && <AttemptComparisonTable comparison={comparison} />}
+      {saveFailed && <Text style={styles.saveNote}>This attempt wasn’t saved to history.</Text>}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Practice again"
+        onPress={onPracticeAgain}
+        style={styles.again}>
+        <Text style={styles.againText}>Practice again</Text>
+      </Pressable>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: practiceTokens.color.canvas },
-  screen: { flexGrow: 1, gap: practiceTokens.spacing.md, paddingBottom: practiceTokens.spacing.xxl, paddingHorizontal: 20, paddingTop: practiceTokens.spacing.xs },
+  screen: {
+    flexGrow: 1,
+    gap: practiceTokens.spacing.md,
+    paddingBottom: practiceTokens.spacing.xxl,
+    paddingHorizontal: 20,
+    paddingTop: practiceTokens.spacing.xs,
+  },
   results: { gap: practiceTokens.spacing.md },
-  again: { alignItems: 'center', backgroundColor: practiceTokens.color.primary, borderRadius: practiceTokens.radius.card, justifyContent: 'center', minHeight: 56 },
+  again: {
+    alignItems: 'center',
+    backgroundColor: practiceTokens.color.primary,
+    borderRadius: practiceTokens.radius.card,
+    justifyContent: 'center',
+    minHeight: 56,
+  },
   againText: { color: practiceTokens.color.onPrimary, ...practiceTokens.type.label },
+  saveNote: { color: practiceTokens.color.textSecondary, fontSize: 13, lineHeight: 18 },
 });

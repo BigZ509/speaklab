@@ -1,0 +1,59 @@
+{
+  "guideline_version": "v1.0",
+  "note": "Synthetic SL-08 demo gold. No real audio, transcripts, or source IDs.",
+  "clips": [
+    {
+      "clip_alias": "clip-a",
+      "duration_ms": 8000,
+      "annotation_status": "complete",
+      "reference_segments": [
+        {"text": "Um,", "label": "FILLED_PAUSE"},
+        {"text": "I owned the rollout"},
+        {"text": "uh", "label": "FILLED_PAUSE"},
+        {"text": "and shipped it."}
+      ],
+      "events": [
+        {"event_id": "g-1", "start_ms": 950, "end_ms": 1050, "time_status": "known", "label": "FILLED_PAUSE", "verbatim_text": "Um,"},
+        {"event_id": "g-2", "start_ms": 3950, "end_ms": 4050, "time_status": "known", "label": "FILLED_PAUSE", "verbatim_text": "uh"}
+      ]
+    },
+    {
+      "clip_alias": "clip-b",
+      "duration_ms": 3000,
+      "annotation_status": "complete",
+      "reference_segments": [{"text": "That works for me."}],
+      "events": []
+    },
+    {
+      "clip_alias": "clip-c",
+      "duration_ms": 6000,
+      "annotation_status": "complete",
+      "reference_segments": [
+        {"text": "I—", "label": "REPETITION"},
+        {"text": "I like the team,"},
+        {"text": "[unclear]", "label": "UNCLEAR"},
+        {"text": "erm", "label": "FILLED_PAUSE"},
+        {"text": "we shipped it."}
+      ],
+      "events": [
+        {"event_id": "g-1", "start_ms": 200, "end_ms": 350, "time_status": "known", "label": "REPETITION", "verbatim_text": "I—"},
+        {"event_id": "g-2", "start_ms": 2000, "end_ms": 2600, "time_status": "known", "label": "UNCLEAR", "verbatim_text": "[unclear]"},
+        {"event_id": "g-3", "start_ms": null, "end_ms": null, "time_status": "unknown", "label": "FILLED_PAUSE", "verbatim_text": "erm"}
+      ]
+    },
+    {
+      "clip_alias": "clip-d",
+      "duration_ms": 4000,
+      "annotation_status": "in_progress",
+      "reference_segments": [],
+      "events": []
+    },
+    {
+      "clip_alias": "clip-e",
+      "duration_ms": 2000,
+      "annotation_status": "complete",
+      "reference_segments": [],
+      "events": []
+    }
+  ]
+}
