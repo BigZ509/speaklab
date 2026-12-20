@@ -8,7 +8,8 @@
   `docs/superpowers/plans/2026-12-20-sl32-firebase-auth.md`; contract:
   `docs/contracts/transcribe-auth-v1.md`.
 - Work is on `feat/sl-32-auth` in isolated worktrees of both repositories.
-  Nothing was pushed, merged or deployed, and Railway settings were not changed.
+  Both branches were pushed to GitHub (`f2e89b3` mobile, `25d5011` backend).
+  Nothing was merged or deployed, and Railway settings were not changed.
 - Mobile: `transcribeAudio` gets the Firebase ID token before reading the
   recording or calling `fetch`, sends `Authorization: Bearer <token>`, and maps
   no user, token failure and HTTP 401 to sign-in copy without Firebase details.
