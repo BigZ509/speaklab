@@ -1,5 +1,19 @@
 # Mobile Weekly Progress
 
+## Engine detectors, #61 — 2026-12-29
+
+- Four detectors: no result, buried result, steps told only as "we", and a rushed
+  result. Each returns word positions, severity, high or low confidence with a
+  reason, and the numbers behind it. Only high-confidence findings may lead.
+- They run on behavioral questions of 20 words or more. A result at the end is
+  normal; "buried" needs an answer of 45 seconds or more with one quick line in
+  the last quarter. All limits are starting points until #58 and #63.
+- Rushing compares the result with the rest of the same answer, by words and by
+  letters, so short words or a naturally fast speaker do not trigger it.
+- Tried end to end on two computer-voice recordings transcribed on the Mac with a
+  small Whisper model: found the rushed result in one, and the missing result and
+  "we" steps in the other. No human recordings yet. Not connected to the app.
+
 ## Engine answer map, #60 (in progress) — 2026-12-29
 
 - Built: sentence splitting that points at words, cautious rules for setup, task,
