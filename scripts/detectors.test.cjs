@@ -4,19 +4,10 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { loadAnswerMap } = require('./lib/answer-map-stack.cjs');
+const { speak } = require('./lib/speak.cjs');
 
 const engine = loadAnswerMap(process.env.SPEAKLAB_ROOT || path.resolve(__dirname, '..'));
 
-/** Builds an answer from [sentence, words per minute] pairs, with 0.3 s between sentences. */
-function speak(...parts) {
-  const words = []; let clock = 0;
-  for (const [text, wpm = 150] of parts) {
-    const each = 60 / wpm;
-    for (const word of text.split(/\s+/)) { words.push({ word, start: clock, end: clock + each * 0.95 }); clock += each; }
-    clock += 0.3;
-  }
-  return { text: parts.map(p => p[0]).join(' '), words };
-}
 /** `labels` settles unsure sentences the way a confident AI reply would. */
 function find(transcript, { labels = {}, questionKind = 'behavioral' } = {}) {
   let map = engine.mapAnswer(transcript);

@@ -1,4 +1,4 @@
-// Loads the engine's answer map and detectors for tests and the scoring tool.
+// Loads the engine's answer map, detectors and coaching for tests and the scoring tool.
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -23,7 +23,10 @@ function loadAnswerMap(root) {
   const ai = load('speechEngine/answer-map/ai-labels.ts', { './answer-map': map });
   const wording = load('speechEngine/wording.ts');
   const detectors = load('speechEngine/findings/detectors.ts', { '../wording': wording });
-  return { ...sentences, ...rules, ...map, ...ai, ...detectors };
+  const patterns = load('speechEngine/coaching/patterns.ts');
+  const coach = load('speechEngine/coaching/coach.ts', { '../findings/detectors': detectors, './patterns': patterns });
+  const rewrite = load('speechEngine/coaching/rewrite.ts');
+  return { ...sentences, ...rules, ...map, ...ai, ...detectors, ...patterns, ...coach, ...rewrite };
 }
 
 module.exports = { loadAnswerMap };
