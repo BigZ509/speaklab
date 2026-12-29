@@ -1,5 +1,17 @@
 # Mobile Weekly Progress
 
+## Engine answer map, #60 (in progress) — 2026-12-29
+
+- Built: sentence splitting that points at words, cautious rules for setup, task,
+  action, result and reflection, a strict check on AI label replies, and a
+  scoring tool. The engine works with AI off. Nothing is connected to the app.
+- Quick check on made-up sentences, judged by the author: the first batch had 5
+  wrong labels out of 13, mostly numbers read as results. After fixing the causes,
+  a second new batch had 15 of 15 right, with 17 of 32 left unsure. This is not an
+  accuracy measurement.
+- Not done: accuracy against human labels (needs #58), and the blind comparison of
+  two AI models (needs API access).
+
 ## Engine speech signals, #59 — 2026-12-29
 
 - Marc approved work beyond Week 1, including the speech engine, on 2026-12-29.
