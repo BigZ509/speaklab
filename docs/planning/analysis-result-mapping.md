@@ -13,8 +13,8 @@ request, backend response, or analysis rules.
 | `fillerAnalyzer()` phrase-to-occurrence map | `fillerEvents[]` in chronological order, with unknown times last |
 | No readable text or words | `status: 'empty'` with no filler card or events |
 | Other successful transcript responses | `status: 'success'` |
-| Current pace data | `status: 'unavailable'`; the transcription response does not supply pace |
-| Current pause data | `status: 'unavailable'`; the transcription response does not supply pause events |
+| `pace()` sections, measured on the device from word times | `status: 'available'` with 3 to 6 sections, or `'unavailable'` when the answer has fewer than 15 words |
+| Current pause data | `status: 'unavailable'`; `pauseCandidates()` exists for the engine but is not shown until #22 checks its accuracy |
 | Provider, model, and model version | `null`; the current response does not include model provenance |
 | Submission/loading failures | Continue through the existing `SubmissionState` and retry path; the adapter does not intercept them |
 

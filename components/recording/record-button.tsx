@@ -16,6 +16,7 @@ import { RecordingReviewBar } from '@/components/practice/recording-review-bar';
 import type { AttemptComparison } from '@/components/practice/session-history';
 import { SubmissionState } from '@/components/practice/submission-state';
 import { practiceTokens } from '@/components/practice/tokens';
+import { pace } from '@/speechEngine/pace';
 
 /** The Home practice screen: record an answer, submit it, then review the results. */
 export function RecordButton() {
@@ -26,7 +27,11 @@ export function RecordButton() {
 
   const { transcriptText, fillerResults } = recording;
   const analysisResult = useMemo(
-    () => mapLiveAnalysisResult(transcriptText ?? { text: '', words: [] }, fillerResults),
+    () => mapLiveAnalysisResult(
+      transcriptText ?? { text: '', words: [] },
+      fillerResults,
+      transcriptText ? pace(transcriptText) : null,
+    ),
     [transcriptText, fillerResults],
   );
 

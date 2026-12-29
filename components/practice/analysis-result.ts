@@ -113,14 +113,30 @@ function mapFillerEvents(words: TranscriptResults['words'], fillerResults: Fille
     || (a.startWordIndex ?? Infinity) - (b.startWordIndex ?? Infinity));
 }
 
+/** Sections measured by speechEngine/pace.ts, in seconds. */
+export type MeasuredPace = readonly { startTime: number; endTime: number; wpm: number }[];
+
+/** Shown to the user, so it explains rather than names a cause. */
+export const PACE_TOO_SHORT = 'This answer was too short to measure pace.';
+
+function mapPace(sections: MeasuredPace | null): AnalysisResult['pace'] {
+  if (sections === null) return unavailable;
+  if (sections.length === 0) return { status: 'unavailable', reason: PACE_TOO_SHORT };
+  return {
+    status: 'available',
+    values: sections.map(({ startTime, endTime, wpm }) => ({ start: startTime, end: endTime, wordsPerMinute: wpm })),
+  };
+}
+
 /**
- * Map the existing live transcript/filler response into the UI contract.
- * Pace, pause, and provider/model metadata remain unavailable because the
- * current backend response does not contain those values.
+ * Map the live transcript and on-device analysis into the UI contract.
+ * Pauses stay unavailable until their accuracy is checked (#22), and the
+ * backend does not return provider/model metadata.
  */
 export function mapLiveAnalysisResult(
   transcript: TranscriptResults,
   fillerResults: FillerResults | null,
+  paceSections: MeasuredPace | null = null,
 ): AnalysisResult {
   const words = transcript.words.map(({ word, start, end }) => ({
     word,
@@ -135,7 +151,7 @@ export function mapLiveAnalysisResult(
     source: { provider: null, model: null, modelVersion: null },
     transcript: { text, words: isEmpty ? [] : words },
     fillerEvents: isEmpty ? [] : mapFillerEvents(transcript.words, fillerResults),
-    pace: unavailable,
+    pace: isEmpty ? unavailable : mapPace(paceSections),
     pauses: unavailable,
   };
 }
