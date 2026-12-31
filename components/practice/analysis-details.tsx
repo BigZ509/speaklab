@@ -1,12 +1,12 @@
 import { StyleSheet, Text, View } from 'react-native';
-import type { AnalysisResult, AnalysisValues, PaceWindow } from './analysis-result';
+import { PACE_TOO_SHORT, type AnalysisResult } from './analysis-result';
 import { practiceSharedStyles, practiceTokens } from './tokens';
 
 /** Pace, pause and model details. Individual pauses are listed in the evidence panel. */
 export function AnalysisDetails({ result }: { result: AnalysisResult }) {
   return (
     <View style={[practiceSharedStyles.card, styles.details]}>
-      <Detail label="SPEAKING PACE" copy={availabilityCopy(result.pace, formatPace)} />
+      <Detail label="SPEAKING PACE" copy={paceCopy(result.pace)} />
       <Detail label="PAUSES" copy={pauseCopy(result.pauses)} />
       <Detail label="TRANSCRIPTION MODEL" copy={sourceCopy(result)} />
     </View>
@@ -22,10 +22,14 @@ function Detail({ label, copy }: { label: string; copy: string }) {
   );
 }
 
-function availabilityCopy<T>(data: AnalysisValues<T>, format: (value: T) => string): string {
-  if (data.status === 'unavailable') return 'Not available yet.';
-  if (data.values.length === 0) return 'No events returned.';
-  return data.values.map(format).join(', ');
+/** The average matches the one in attempt comparison, so both screens agree. */
+function paceCopy(pace: AnalysisResult['pace']): string {
+  if (pace.status === 'unavailable') return pace.reason === PACE_TOO_SHORT ? PACE_TOO_SHORT : 'Not available yet.';
+  const speeds = pace.values.map(section => section.wordsPerMinute).filter(wpm => wpm !== null);
+  if (speeds.length === 0) return 'Pace timing unavailable.';
+  const average = speeds.reduce((sum, wpm) => sum + wpm, 0) / speeds.length;
+  const overall = `About ${Math.round(average)} words per minute.`;
+  return speeds.length === 1 ? overall : `${overall} Start to finish: ${speeds.map(Math.round).join(', ')}.`;
 }
 
 function pauseCopy(pauses: AnalysisResult['pauses']): string {
@@ -33,10 +37,6 @@ function pauseCopy(pauses: AnalysisResult['pauses']): string {
   const count = pauses.values.length;
   if (count === 0) return 'No pauses returned.';
   return `${count} ${count === 1 ? 'pause' : 'pauses'} — listed in the evidence above.`;
-}
-
-function formatPace(value: PaceWindow): string {
-  return value.wordsPerMinute === null ? 'Pace timing unavailable.' : `${Math.round(value.wordsPerMinute)} words per minute`;
 }
 
 function sourceCopy(result: AnalysisResult): string {

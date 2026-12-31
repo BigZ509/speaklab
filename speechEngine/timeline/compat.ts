@@ -20,7 +20,7 @@ import {
   type Timing,
 } from './speech-timeline';
 
-export const LEGACY_FILLER_RULES_VERSION = 'fillers-ts-2026-11';
+export const LEGACY_FILLER_RULES_VERSION = 'fillers-ts-2026-12';
 
 const ASR_PRODUCER_ID = 'asr';
 const RULES_PRODUCER_ID = 'legacy-filler-rules';

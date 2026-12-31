@@ -1,5 +1,20 @@
 # Mobile Weekly Progress
 
+## Engine speech signals, #59 — 2026-12-29
+
+- Marc approved work beyond Week 1, including the speech engine, on 2026-12-29.
+- Fillers: "you know" and "I mean" now count when punctuation sets them off from
+  the sentence. Punctuation is read from the word list or, when words arrive
+  without it, from the full text. Rules version is now `fillers-ts-2026-12`.
+- Pace: sections are even in size, answers under 15 words report no pace, and
+  the results screen shows the average and each section.
+- New for the engine only: pause candidates (0.7 s, provisional) and wording
+  signals ("I" and "we", figures, hedges). Neither is shown to users.
+- Limits: tests use made-up sentences, not real recordings. Attempts saved before
+  this change were counted with the older filler rules, so comparing an old and a
+  new attempt can show one or two extra fillers.
+- No visual check on a device; the change is text in an existing card.
+
 ## Explicitly approved SL-32 Firebase auth for `/transcribe` — 2026-12-20
 
 - User explicitly approved the #32 cross-team auth change on 2026-12-20
