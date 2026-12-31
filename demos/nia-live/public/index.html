@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Talk with Nia · SpeakLab</title>
+<style>
+  :root {
+    color-scheme: light;
+    --ink: #241d38; --muted: #5e566f; --canvas: #eeedf6; --paper: #fcfbff; --line: #ded9eb;
+    --accent: #4e347d; --accent-dark: #3a245f; --wash: #eee8fa; --alert: #8b233c;
+    --body: "Avenir Next", Avenir, system-ui, sans-serif;
+    --display: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--canvas); color: var(--ink); font: 16px/1.5 var(--body); }
+  main { width: min(100% - 32px, 720px); margin: 0 auto; padding: 24px 0 40px; }
+  h1 { margin: 0 0 16px; font: 700 15px/1.3 var(--body); }
+  .card { background: var(--paper); border: 1px solid var(--line); border-radius: 19px; overflow: hidden; }
+  .portrait { position: relative; background: #948bb8; overflow: hidden; }
+  .portrait img { display: block; width: 100%; height: auto; aspect-ratio: 3/2; }
+  .portrait canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .state { position: absolute; left: 16px; bottom: 16px; padding: 6px 12px; border-radius: 8px; background: var(--paper); color: var(--accent); font-weight: 700; font-size: 14px; }
+  .talk { padding: 24px; }
+  #caption { margin: 0 0 20px; min-height: 2.5em; font: 28px/1.25 var(--display); letter-spacing: -.02em; text-wrap: balance; }
+  #caption span { opacity: .45; }
+  #caption span.said { opacity: 1; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  button { font: 700 16px/1.2 var(--body); min-height: 48px; padding: 12px 20px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: var(--accent); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: var(--accent-dark); }
+  button:disabled { opacity: .55; cursor: default; }
+  button:focus-visible, summary:focus-visible { outline: 3px solid #7852be; outline-offset: 3px; }
+  .note { margin: 16px 0 0; color: var(--muted); font-size: 14px; }
+  .error { margin: 0 0 16px; color: var(--alert); }
+  details { margin-top: 16px; color: var(--muted); font-size: 14px; }
+  summary { cursor: pointer; padding: 12px 0; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 4px 12px 4px 0; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  @media (max-width: 480px) { main { padding-top: 16px; } .talk { padding: 16px; } #caption { font-size: 24px; } .actions button { flex: 1 1 100%; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>SpeakLab: practice with Nia</h1>
+  <div class="card">
+    <div class="portrait">
+      <img src="nia.jpg" width="1050" height="700" alt="Nia, an illustrated practice interviewer, in a lavender office">
+      <canvas id="mouth" width="1050" height="700" aria-hidden="true"></canvas>
+      <div class="state" id="state">Ready</div>
+    </div>
+    <div class="talk">
+      <p id="caption">One question, about two minutes. Nia will ask, listen, and ask you one more thing.</p>
+      <p class="error" id="error" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" class="primary" id="main">Start</button>
+        <button type="button" id="other" hidden></button>
+      </div>
+      <p class="note" id="note">Nia is an AI. Your recordings go to ElevenLabs and OpenAI so she can reply. This demo doesn't save them. Please use a made-up or harmless story.</p>
+    </div>
+  </div>
+  <details>
+    <summary>Reply times</summary>
+    <div class="scroll"><table>
+      <thead><tr><th scope="col">Answer</th><th scope="col">You waited</th><th scope="col">Hear</th><th scope="col">Write</th><th scope="col">Voice</th><th scope="col">Result</th></tr></thead>
+      <tbody id="times"><tr><td colspan="6">No answers yet.</td></tr></tbody>
+    </table></div>
+    <p id="heard"></p>
+  </details>
+  <p class="sr-only" role="status" id="announce"></p>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const main = $('main'), other = $('other'), caption = $('caption'), errorBox = $('error');
+  const mouth = $('mouth').getContext('2d');
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const MAX_ANSWER_MS = 180000, QUIET_NUDGE_MS = 8000, HEARD_LEVEL = 0.015;
+  const RESULTS = { live: 'Nia', plain: 'Backup line', unheard: 'Not heard', painful: 'Offered a choice', asked: 'Your story', danger: 'Stopped' };
+  let sound, output, session, lines, recording = null, answers = 0, mainAction = begin, otherAction = null;
+
+  main.onclick = () => mainAction();
+  other.onclick = () => otherAction?.();
+
+  function show(state, label, action, { disabled = false, second } = {}) {
+    $('state').textContent = state;
+    $('announce').textContent = state;
+    main.textContent = label;
+    main.disabled = disabled;
+    mainAction = action ?? (() => {});
+    other.hidden = !second;
+    other.textContent = second?.label ?? '';
+    otherAction = second?.action ?? null;
+  }
+  function fail(message) { errorBox.textContent = message; errorBox.hidden = !message; }
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  const post = (path, body, headers = {}) => fetch(path, { method: 'POST', body, headers: { 'X-Nia-Demo': '1', ...headers } });
+
+  function level(analyser, buffer) {
+    analyser.getFloatTimeDomainData(buffer);
+    return Math.sqrt(buffer.reduce((sum, v) => sum + v * v, 0) / buffer.length);
+  }
+  function drawMouth(open) {
+    mouth.clearRect(478, 325, 112, 55);
+    if (open < .1) return;
+    mouth.beginPath();
+    mouth.moveTo(493, 348);
+    mouth.bezierCurveTo(516, 343 - 4 * open, 549, 344 - 3 * open, 574, 345);
+    mouth.bezierCurveTo(556, 348 + 17 * open, 518, 354 + 15 * open, 493, 348);
+    mouth.fillStyle = '#481d24';
+    mouth.fill();
+    if (open < .4) return;
+    mouth.beginPath();
+    mouth.moveTo(507, 346);
+    mouth.quadraticCurveTo(531, 342, 560, 345);
+    mouth.quadraticCurveTo(535, 351 + 2 * open, 507, 346);
+    mouth.fillStyle = '#d9b49e';
+    mouth.fill();
+  }
+
+  // Says one line with captions. Falls back to captions alone if there is no audio.
+  async function say(line, onStart) {
+    caption.replaceChildren();
+    const spans = [];
+    let at = 0;
+    for (const word of line.text.split(' ')) {
+      const span = Object.assign(document.createElement('span'), { textContent: word });
+      spans.push({ span, start: line.starts[at] ?? 0 });
+      caption.append(span, ' ');
+      at += word.length + 1;
+    }
+    let clip = null;
+    if (line.audio) {
+      const bytes = Uint8Array.from(atob(line.audio), (c) => c.charCodeAt(0));
+      clip = await sound.decodeAudioData(bytes.buffer).catch(() => null);
+    }
+    $('state').textContent = 'Nia is talking';
+    if (!clip) {
+      spans.forEach(({ span }) => span.classList.add('said'));
+      onStart?.(false);
+      return wait(900 + spans.length * 280);
+    }
+    const source = sound.createBufferSource();
+    source.buffer = clip;
+    source.connect(output);
+    const buffer = new Float32Array(output.fftSize);
+    let playing = true;
+    const ended = new Promise((done) => { source.onended = done; });
+    source.start();
+    const from = sound.currentTime;
+    onStart?.(true);
+    (function frame() {
+      if (!playing) return drawMouth(0);
+      const now = sound.currentTime - from;
+      for (const { span, start } of spans) if (now >= start) span.classList.add('said');
+      drawMouth(still.matches ? 0 : Math.min(1, level(output, buffer) * 9));
+      requestAnimationFrame(frame);
+    })();
+    await ended;
+    playing = false;
+    spans.forEach(({ span }) => span.classList.add('said'));
+  }
+
+  function micProblem(error) {
+    if (error.name === 'NotAllowedError') return 'The microphone is blocked. Allow it for this page in your browser’s site settings, then try again.';
+    if (error.name === 'NotFoundError') return 'No microphone was found. Connect one, then try again.';
+    return 'The microphone didn’t start. Close other apps that use it, then try again.';
+  }
+  const openMic = () => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  const closeMic = (stream) => stream.getTracks().forEach((track) => track.stop());
+
+  async function begin() {
+    fail('');
+    show('Getting ready', 'Starting…', null, { disabled: true });
+    sound ??= new AudioContext();
+    if (!output) {
+      output = sound.createAnalyser();
+      output.fftSize = 1024;
+      output.connect(sound.destination);
+    }
+    await sound.resume();
+    try {
+      closeMic(await openMic());
+    } catch (error) {
+      fail(micProblem(error));
+      return show('Ready', 'Try again', begin);
+    }
+    try {
+      const response = await post('/start');
+      if (!response.ok) throw new Error();
+      ({ id: session, lines } = await response.json());
+    } catch {
+      fail('The demo server isn’t answering. Check that it’s running, then try again.');
+      return show('Ready', 'Try again', begin);
+    }
+    $('note').hidden = true;
+    main.textContent = 'Nia is talking';
+    await say(lines.hello);
+    await say(lines.question);
+    yourTurn();
+  }
+  function yourTurn() {
+    show('Your turn', 'Answer', listen);
+    main.focus({ preventScroll: true });
+  }
+
+  async function listen() {
+    fail('');
+    show('Opening the microphone', 'One moment…', null, { disabled: true });
+    let stream;
+    try { stream = await openMic(); } catch (error) { fail(micProblem(error)); return yourTurn(); }
+    const type = ['audio/webm;codecs=opus', 'audio/mp4'].find((t) => MediaRecorder.isTypeSupported(t));
+    const recorder = new MediaRecorder(stream, type ? { mimeType: type } : {});
+    const input = sound.createAnalyser();
+    input.fftSize = 1024;
+    const micSource = sound.createMediaStreamSource(stream);
+    micSource.connect(input);
+    const buffer = new Float32Array(input.fftSize), chunks = [];
+    const mine = recording = { recorder, heard: 0, nudged: false, from: performance.now() };
+    recorder.ondataavailable = (event) => event.data.size && chunks.push(event.data);
+    const stopped = new Promise((done) => { recorder.onstop = done; });
+    const watch = setInterval(async () => {
+      if (level(input, buffer) > HEARD_LEVEL) mine.heard++;
+      const elapsed = performance.now() - mine.from;
+      if (elapsed > MAX_ANSWER_MS) return finish();
+      if (mine.heard < 3 && !mine.nudged && elapsed > QUIET_NUDGE_MS) {
+        mine.nudged = true;
+        const tracks = stream.getAudioTracks();
+        tracks.forEach((t) => { t.enabled = false; }); // so she doesn't hear herself
+        await say(lines.nudge);
+        tracks.forEach((t) => { t.enabled = true; });
+        if (recording === mine) $('state').textContent = 'Listening';
+      }
+    }, 50);
+    const finish = () => { if (recorder.state === 'recording') { mine.doneAt = performance.now(); recorder.stop(); } };
+    recorder.start(1000);
+    show('Listening', "I'm done", finish);
+    await stopped;
+    recording = null;
+    clearInterval(watch);
+    micSource.disconnect();
+    closeMic(stream);
+    if (mine.heard < 3) {
+      show('Nia is talking', 'One moment…', null, { disabled: true });
+      await say(lines.unheard);
+      return yourTurn();
+    }
+    await send(new Blob(chunks, { type: recorder.mimeType }), mine);
+  }
+
+  async function send(audio, { doneAt, from }) {
+    show('Thinking', 'One moment…', null, { disabled: true });
+    let waitMs = null, spoken = Promise.resolve(), end = null, problem = null;
+    try {
+      const response = await post(`/turn?id=${session}`, audio, { 'Content-Type': audio.type || 'audio/webm' });
+      if (!response.ok) {
+        fail((await response.json()).error);
+        return response.status === 404 || response.status === 429 ? show('Ended', 'Start again', begin) : yourTurn();
+      }
+      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+      let rest = '';
+      for (;;) {
+        const { value, done } = await reader.read();
+        rest += value ?? '';
+        const parts = rest.split('\n');
+        rest = parts.pop();
+        for (const event of parts.filter(Boolean).map((part) => JSON.parse(part))) {
+          if (event.type === 'heard') $('heard').textContent = `Last answer, as Nia heard it: “${event.text}”`;
+          if (event.type === 'line') spoken = spoken.then(() => say(event, () => { waitMs ??= performance.now() - doneAt; }));
+          if (event.type === 'failed') problem = event.message;
+          if (event.type === 'done') end = event;
+        }
+        if (done) break;
+      }
+      await spoken;
+    } catch { problem = 'The connection to the demo server dropped. Try that answer again.'; }
+    if (!end) { fail(problem ?? 'Nia didn’t finish her reply. Try that answer again.'); return yourTurn(); }
+
+    addTime(end, waitMs);
+    post('/timing', JSON.stringify({ kind: end.kind, waitMs, answerMs: doneAt - from, timings: end.timings })).catch(() => {});
+    if (end.kind === 'danger') {
+      caption.textContent = 'Let’s stop here. This matters more than interview practice.';
+      $('note').textContent = 'If you or someone else may be in danger, call your local emergency number now. In the US, you can call or text 988 at any time to talk with someone. (Placeholder wording for this private demo.)';
+      $('note').hidden = false;
+      return show('Stopped', 'Close this conversation', () => location.reload());
+    }
+    if (end.kind === 'painful') {
+      const pick = (choice, line) => async () => {
+        show('Nia is talking', 'One moment…', null, { disabled: true });
+        await post(`/choice?id=${session}&pick=${choice}`);
+        await say(line);
+        yourTurn();
+      };
+      return show('Your choice', 'Keep going', pick('keep', lines.keepGoing), { second: { label: 'Pick another question', action: pick('another', lines.another) } });
+    }
+    if (end.over) return show('Finished', 'Start again', begin);
+    yourTurn();
+  }
+
+  function addTime({ kind, timings }, waitMs) {
+    if (!answers++) $('times').replaceChildren();
+    const row = document.createElement('tr');
+    const seconds = (ms) => (ms == null ? '–' : `${(ms / 1000).toFixed(2)}s`);
+    for (const text of [answers, seconds(waitMs), seconds(timings.transcribe), seconds(timings.write), seconds(timings.voiceFirst), RESULTS[kind] ?? kind]) {
+      row.append(Object.assign(document.createElement('td'), { textContent: text }));
+    }
+    $('times').append(row);
+  }
+</script>
+</body>
+</html>
