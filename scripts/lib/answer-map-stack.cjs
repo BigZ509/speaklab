@@ -25,8 +25,21 @@ function loadAnswerMap(root) {
   const detectors = load('speechEngine/findings/detectors.ts', { '../wording': wording });
   const patterns = load('speechEngine/coaching/patterns.ts');
   const coach = load('speechEngine/coaching/coach.ts', { '../findings/detectors': detectors, './patterns': patterns });
-  const rewrite = load('speechEngine/coaching/rewrite.ts');
-  return { ...sentences, ...rules, ...map, ...ai, ...detectors, ...patterns, ...coach, ...rewrite };
+  const rewrite = load('speechEngine/coaching/rewrite.ts', { '../wording': wording });
+  const contract = load('speechEngine/coaching/contract.ts');
+  const timeline = loadTimeline(load);
+  return { ...sentences, ...rules, ...map, ...ai, ...detectors, ...patterns, ...coach, ...rewrite, ...contract, ...timeline };
+}
+
+function loadTimeline(load) {
+  const alignment = load('speechEngine/timeline/alignment.ts');
+  const speechTimeline = load('speechEngine/timeline/speech-timeline.ts', { './alignment': alignment });
+  const analysisResult = load('components/practice/analysis-result.ts');
+  const compat = load('speechEngine/timeline/compat.ts', {
+    '@/components/practice/analysis-result': analysisResult,
+    './speech-timeline': speechTimeline,
+  });
+  return { ...speechTimeline, ...compat };
 }
 
 module.exports = { loadAnswerMap };

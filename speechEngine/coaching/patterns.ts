@@ -12,7 +12,7 @@ const pair = (id: string, say: string, tryThis: string | null = null): Pattern =
 export const NOTES: Record<FixKind, Pattern[]> = {
     no_result: [
         pair("nr1", "I followed you right up to “{quote}” After that I was waiting to hear what happened.", "Say that part again and add one sentence: what was different afterwards?"),
-        pair("nr2", "“{quote}” is a real step. What I'm missing is what it changed.", "Finish this out loud: “Because of that…”"),
+        pair("nr2", "“{quote}” is a real step. What I'm missing is what it changed.", "Finish this out loud: “As a result…”"),
         pair("nr3", "An interviewer would ask one thing after “{quote}” So, did it work?", "Answer that question before they have to ask it."),
         pair("nr4", "The last step I heard was “{quote}” The story still needs what came of it.", "Name one person it made a difference to, and how."),
         pair("nr5", "After “{quote}” I can't tell if things got better, worse or stayed the same.", "Give the before and the after in one breath.")

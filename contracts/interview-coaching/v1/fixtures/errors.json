@@ -1,0 +1,6 @@
+[
+  { "case": "not signed in, or the token is invalid", "status": 401, "body": { "error": "Authentication required" } },
+  { "case": "no such interview, or it belongs to someone else", "status": 404, "body": { "error": "Interview not found" } },
+  { "case": "no answer has been transcribed yet", "status": 409, "body": { "error": "No answer to coach yet" } },
+  { "case": "the engine failed", "status": 500, "body": { "error": "Coaching failed" } }
+]

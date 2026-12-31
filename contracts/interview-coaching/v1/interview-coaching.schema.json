@@ -1,0 +1,73 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:speaklab:interview-coaching:v1",
+  "title": "SpeakLab Interview Coaching v1",
+  "description": "One piece of coaching for one interview turn. Evidence ids refer to that turn's speech timeline. Unknown extra properties are allowed and must be ignored by v1 readers. See docs/contracts/interview-coaching-v1.md.",
+  "type": "object",
+  "required": ["schemaVersion", "engineVersion", "checks", "focus"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "engineVersion": { "$ref": "#/definitions/text" },
+    "checks": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "required": ["id", "status"],
+        "properties": {
+          "id": { "enum": ["answers_question", "specific_story", "clear_i", "has_result", "easy_to_follow"] },
+          "status": { "enum": ["met", "not_met", "unsure", "not_applicable"] }
+        }
+      }
+    },
+    "focus": {
+      "oneOf": [{ "type": "null" }, { "$ref": "#/definitions/focus" }]
+    }
+  },
+  "definitions": {
+    "text": { "type": "string", "minLength": 1 },
+    "focus": {
+      "type": "object",
+      "required": ["findingId", "kind", "say", "tryThis", "evidence"],
+      "properties": {
+        "findingId": { "$ref": "#/definitions/text" },
+        "kind": { "enum": ["fix", "strength", "ask"] },
+        "say": { "$ref": "#/definitions/text" },
+        "tryThis": { "type": ["string", "null"], "minLength": 1 },
+        "evidence": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/evidence" } }
+      }
+    },
+    "evidence": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind", "turnId", "wordIds"],
+          "properties": {
+            "kind": { "const": "words" },
+            "turnId": { "$ref": "#/definitions/text" },
+            "wordIds": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/text" } }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "turnId", "eventId"],
+          "properties": {
+            "kind": { "const": "event" },
+            "turnId": { "$ref": "#/definitions/text" },
+            "eventId": { "$ref": "#/definitions/text" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "turnId", "afterWordId"],
+          "properties": {
+            "kind": { "const": "missing" },
+            "turnId": { "$ref": "#/definitions/text" },
+            "afterWordId": { "type": ["string", "null"], "minLength": 1 }
+          }
+        }
+      ]
+    }
+  }
+}

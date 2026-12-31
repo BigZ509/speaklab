@@ -1,0 +1,108 @@
+{
+  "timeline": {
+    "schemaVersion": 1,
+    "analysisId": "analysis-1",
+    "recording": {
+      "recordingId": "recording-1",
+      "durationMs": 30000
+    },
+    "producers": [
+      {
+        "producerId": "asr",
+        "kind": "asr",
+        "provider": null,
+        "model": null,
+        "modelVersion": null,
+        "configVersion": null
+      },
+      {
+        "producerId": "legacy-filler-rules",
+        "kind": "event-detector",
+        "provider": "speaklab",
+        "model": "speechEngine/fillers",
+        "modelVersion": "fillers-ts-2026-12",
+        "configVersion": null
+      }
+    ],
+    "transcript": {
+      "status": "available",
+      "layerId": "words",
+      "producerId": "asr",
+      "text": "I called them.",
+      "words": [
+        {
+          "id": "w1",
+          "text": "I",
+          "timeStatus": "known",
+          "startMs": 0,
+          "endMs": 380,
+          "confidence": null
+        },
+        {
+          "id": "w2",
+          "text": "called",
+          "timeStatus": "known",
+          "startMs": 400,
+          "endMs": 780,
+          "confidence": null
+        },
+        {
+          "id": "w3",
+          "text": "them.",
+          "timeStatus": "known",
+          "startMs": 800,
+          "endMs": 1180,
+          "confidence": null
+        }
+      ]
+    },
+    "speech": {
+      "status": "unavailable",
+      "reason": "The live API does not run voice-activity detection."
+    },
+    "events": [],
+    "alignment": {
+      "status": "unavailable",
+      "reason": "No speech layer to align against."
+    }
+  },
+  "response": {
+    "schemaVersion": 1,
+    "engineVersion": "coach-2026-12",
+    "checks": [
+      {
+        "id": "answers_question",
+        "status": "unsure"
+      },
+      {
+        "id": "specific_story",
+        "status": "unsure"
+      },
+      {
+        "id": "clear_i",
+        "status": "met"
+      },
+      {
+        "id": "has_result",
+        "status": "unsure"
+      },
+      {
+        "id": "easy_to_follow",
+        "status": "unsure"
+      }
+    ],
+    "focus": {
+      "findingId": "turn-1:too_short",
+      "kind": "ask",
+      "say": "That was a quick one. Tell me a little more about what happened.",
+      "tryThis": null,
+      "evidence": [
+        {
+          "kind": "missing",
+          "turnId": "turn-1",
+          "afterWordId": "w3"
+        }
+      ]
+    }
+  }
+}

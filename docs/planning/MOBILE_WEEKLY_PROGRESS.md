@@ -1,5 +1,25 @@
 # Mobile Weekly Progress
 
+## Engine advice checks, #54 #60 #62 #63 (in progress) — 2026-12-30
+
+- **Follow the advice, then pass (#63):** made-up answers that do exactly what each
+  of the 40 fixes and drills asks. With AI off, the engine confirmed 14 of 40
+  before this change and 33 of 40 after. The other 7 are endings our rules cannot
+  read; with those sentences labeled by hand, all 40 pass. This shows the advice
+  and the checks agree. It says nothing yet about real people.
+- Causes fixed: an answer that opened with its result was not recognized, a result
+  could not count as well placed in an answer under 45 seconds, "my part was" was
+  not the speaker's own step, and a one-line retry had no pace to compare with.
+- **AI rewording (#62):** the check now also rejects a moved "not", swapped people or
+  numbers, a dropped "nearly", and a question turned into a claim. It accepts
+  "cannot" for "can't". `buildRewriteRequest()` and `applyRewrite()` connect it to
+  coaching. No AI is called, so the share of good rewordings it accepts is unknown.
+- **Contract (#54):** `toCoachingResponse()`, a JSON Schema and fixtures. A draft until
+  Ralph agrees; open questions are in `docs/contracts/interview-coaching-v1.md`.
+- **Model comparison (#60):** a blind `compare` command, tested on made-up labels. No
+  model has been compared. A draft consent note for #58 has blanks to fill in.
+- 274 Node tests, the type check and lint pass. No screens changed.
+
 ## Engine coaching, #62 — 2026-12-29
 
 - Chooses one focus per answer: a fix, a strength, or a question when the engine is

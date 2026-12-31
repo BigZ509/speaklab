@@ -1,0 +1,319 @@
+{
+  "timeline": {
+    "schemaVersion": 1,
+    "analysisId": "analysis-1",
+    "recording": {
+      "recordingId": "recording-1",
+      "durationMs": 30000
+    },
+    "producers": [
+      {
+        "producerId": "asr",
+        "kind": "asr",
+        "provider": null,
+        "model": null,
+        "modelVersion": null,
+        "configVersion": null
+      },
+      {
+        "producerId": "legacy-filler-rules",
+        "kind": "event-detector",
+        "provider": "speaklab",
+        "model": "speechEngine/fillers",
+        "modelVersion": "fillers-ts-2026-12",
+        "configVersion": null
+      }
+    ],
+    "transcript": {
+      "status": "available",
+      "layerId": "words",
+      "producerId": "asr",
+      "text": "Last year we had to move our billing system. I called every customer and asked what worried them. In the end, the sales team ran it without us.",
+      "words": [
+        {
+          "id": "w1",
+          "text": "Last",
+          "timeStatus": "known",
+          "startMs": 0,
+          "endMs": 380,
+          "confidence": null
+        },
+        {
+          "id": "w2",
+          "text": "year",
+          "timeStatus": "known",
+          "startMs": 400,
+          "endMs": 780,
+          "confidence": null
+        },
+        {
+          "id": "w3",
+          "text": "we",
+          "timeStatus": "known",
+          "startMs": 800,
+          "endMs": 1180,
+          "confidence": null
+        },
+        {
+          "id": "w4",
+          "text": "had",
+          "timeStatus": "known",
+          "startMs": 1200,
+          "endMs": 1580,
+          "confidence": null
+        },
+        {
+          "id": "w5",
+          "text": "to",
+          "timeStatus": "known",
+          "startMs": 1600,
+          "endMs": 1980,
+          "confidence": null
+        },
+        {
+          "id": "w6",
+          "text": "move",
+          "timeStatus": "known",
+          "startMs": 2000,
+          "endMs": 2380,
+          "confidence": null
+        },
+        {
+          "id": "w7",
+          "text": "our",
+          "timeStatus": "known",
+          "startMs": 2400,
+          "endMs": 2780,
+          "confidence": null
+        },
+        {
+          "id": "w8",
+          "text": "billing",
+          "timeStatus": "known",
+          "startMs": 2800,
+          "endMs": 3180,
+          "confidence": null
+        },
+        {
+          "id": "w9",
+          "text": "system.",
+          "timeStatus": "known",
+          "startMs": 3200,
+          "endMs": 3580,
+          "confidence": null
+        },
+        {
+          "id": "w10",
+          "text": "I",
+          "timeStatus": "known",
+          "startMs": 3900,
+          "endMs": 4280,
+          "confidence": null
+        },
+        {
+          "id": "w11",
+          "text": "called",
+          "timeStatus": "known",
+          "startMs": 4300,
+          "endMs": 4680,
+          "confidence": null
+        },
+        {
+          "id": "w12",
+          "text": "every",
+          "timeStatus": "known",
+          "startMs": 4700,
+          "endMs": 5080,
+          "confidence": null
+        },
+        {
+          "id": "w13",
+          "text": "customer",
+          "timeStatus": "known",
+          "startMs": 5100,
+          "endMs": 5480,
+          "confidence": null
+        },
+        {
+          "id": "w14",
+          "text": "and",
+          "timeStatus": "known",
+          "startMs": 5500,
+          "endMs": 5880,
+          "confidence": null
+        },
+        {
+          "id": "w15",
+          "text": "asked",
+          "timeStatus": "known",
+          "startMs": 5900,
+          "endMs": 6280,
+          "confidence": null
+        },
+        {
+          "id": "w16",
+          "text": "what",
+          "timeStatus": "known",
+          "startMs": 6300,
+          "endMs": 6680,
+          "confidence": null
+        },
+        {
+          "id": "w17",
+          "text": "worried",
+          "timeStatus": "known",
+          "startMs": 6700,
+          "endMs": 7080,
+          "confidence": null
+        },
+        {
+          "id": "w18",
+          "text": "them.",
+          "timeStatus": "known",
+          "startMs": 7100,
+          "endMs": 7480,
+          "confidence": null
+        },
+        {
+          "id": "w19",
+          "text": "In",
+          "timeStatus": "known",
+          "startMs": 7800,
+          "endMs": 8180,
+          "confidence": null
+        },
+        {
+          "id": "w20",
+          "text": "the",
+          "timeStatus": "known",
+          "startMs": 8200,
+          "endMs": 8580,
+          "confidence": null
+        },
+        {
+          "id": "w21",
+          "text": "end,",
+          "timeStatus": "known",
+          "startMs": 8600,
+          "endMs": 8980,
+          "confidence": null
+        },
+        {
+          "id": "w22",
+          "text": "the",
+          "timeStatus": "known",
+          "startMs": 9000,
+          "endMs": 9380,
+          "confidence": null
+        },
+        {
+          "id": "w23",
+          "text": "sales",
+          "timeStatus": "known",
+          "startMs": 9400,
+          "endMs": 9780,
+          "confidence": null
+        },
+        {
+          "id": "w24",
+          "text": "team",
+          "timeStatus": "known",
+          "startMs": 9800,
+          "endMs": 10180,
+          "confidence": null
+        },
+        {
+          "id": "w25",
+          "text": "ran",
+          "timeStatus": "known",
+          "startMs": 10200,
+          "endMs": 10580,
+          "confidence": null
+        },
+        {
+          "id": "w26",
+          "text": "it",
+          "timeStatus": "known",
+          "startMs": 10600,
+          "endMs": 10980,
+          "confidence": null
+        },
+        {
+          "id": "w27",
+          "text": "without",
+          "timeStatus": "known",
+          "startMs": 11000,
+          "endMs": 11380,
+          "confidence": null
+        },
+        {
+          "id": "w28",
+          "text": "us.",
+          "timeStatus": "known",
+          "startMs": 11400,
+          "endMs": 11780,
+          "confidence": null
+        }
+      ]
+    },
+    "speech": {
+      "status": "unavailable",
+      "reason": "The live API does not run voice-activity detection."
+    },
+    "events": [],
+    "alignment": {
+      "status": "unavailable",
+      "reason": "No speech layer to align against."
+    }
+  },
+  "response": {
+    "schemaVersion": 1,
+    "engineVersion": "coach-2026-12",
+    "checks": [
+      {
+        "id": "answers_question",
+        "status": "unsure"
+      },
+      {
+        "id": "specific_story",
+        "status": "unsure"
+      },
+      {
+        "id": "clear_i",
+        "status": "met"
+      },
+      {
+        "id": "has_result",
+        "status": "met"
+      },
+      {
+        "id": "easy_to_follow",
+        "status": "unsure"
+      }
+    ],
+    "focus": {
+      "findingId": "turn-1:clear_result",
+      "kind": "strength",
+      "say": "“In the end, the sales team ran it without us” told me exactly what changed. Keep that line.",
+      "tryThis": null,
+      "evidence": [
+        {
+          "kind": "words",
+          "turnId": "turn-1",
+          "wordIds": [
+            "w19",
+            "w20",
+            "w21",
+            "w22",
+            "w23",
+            "w24",
+            "w25",
+            "w26",
+            "w27",
+            "w28"
+          ]
+        }
+      ]
+    }
+  }
+}
