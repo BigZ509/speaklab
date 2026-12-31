@@ -56,6 +56,26 @@ export function detectFindings(input: DetectorInput): Finding[] {
         : found.map(finding => ({ ...finding, confidence: "low", confidenceReason: "sentences were guessed from gaps" }));
 }
 
+// Words that show an earlier problem is really gone. Null means we cannot tell:
+// a finding that did not fire is not proof on its own.
+export function evidenceOfFix(kind: Finding["kind"], input: DetectorInput): Evidence[] | null {
+    const { map } = input;
+    if (input.questionKind !== "behavioral" || map.splitBy !== "punctuation") return null;
+
+    const results = withLabel(map, "result");
+    const ownStep = withLabel(map, "action").find(step => ownStepIndex(input, step) !== undefined);
+    const place = placementOf(input);
+    const speed = resultSpeed(input);
+
+    if (kind === "no_result") return results.length > 0 ? results.map(wordsOf) : null;
+    if (kind === "we_hides_you") return ownStep ? [wordsOf(ownStep)] : null;
+    if (kind === "result_rushed") {
+        return speed && speed.timesFaster < LIMITS.rushedPossible ? results.map(wordsOf) : null;
+    }
+
+    return place && place.seconds >= LIMITS.buriedMinSeconds && !place.buried ? results.map(wordsOf) : null;
+}
+
 // An unsure finding may become a question, but never the main advice.
 export function findingsThatCanLead(findings: Finding[]): Finding[] {
     return findings.filter(finding => finding.confidence === "high");
@@ -88,6 +108,12 @@ function noResult({ map }: DetectorInput): Finding | null {
     };
 }
 
+// "I called" is the speaker's step; "we showed my manager" is not.
+function ownStepIndex({ transcript }: Pick<DetectorInput, "transcript">, step: MappedSentence): number | undefined {
+    return wordingSignals(transcript).firstPersonSingular.find(index =>
+        index >= step.startWordIndex && index <= step.endWordIndex && /^\W*i\b/i.test(transcript.words[index].word));
+}
+
 function weHidesYou({ transcript, map }: DetectorInput): Finding | null {
     const { firstPersonSingular, firstPersonPlural } = wordingSignals(transcript);
     const inside = (sentence: MappedSentence) => (index: number) =>
@@ -95,9 +121,7 @@ function weHidesYou({ transcript, map }: DetectorInput): Finding | null {
 
     const actions = withLabel(map, "action");
     const weSteps = actions.filter(step => firstPersonPlural.some(inside(step)));
-    // "I called" is the speaker's step; "we showed my manager" is not.
-    const saysI = firstPersonSingular.filter(index => /^\W*i\b/i.test(transcript.words[index].word));
-    const hasOwnStep = actions.some(step => saysI.some(inside(step)));
+    const hasOwnStep = actions.some(step => ownStepIndex({ transcript }, step) !== undefined);
 
     if (weSteps.length < 2 || hasOwnStep) return null;
 
@@ -117,9 +141,9 @@ function weHidesYou({ transcript, map }: DetectorInput): Finding | null {
     };
 }
 
-// Ending on the result is normal. This is for long answers that give it one
+// Ending on the result is normal. "Buried" is for long answers that give it one
 // quick line at the very end.
-function resultBuried({ transcript, map }: DetectorInput): Finding | null {
+function placementOf({ transcript, map }: DetectorInput) {
     const results = withLabel(map, "result");
     if (results.length === 0) return null;
 
@@ -134,9 +158,16 @@ function resultBuried({ transcript, map }: DetectorInput): Finding | null {
     const buried = seconds >= LIMITS.buriedMinSeconds &&
         startsAtShare >= LIMITS.buriedStartsAfter &&
         share <= LIMITS.buriedMaxShare;
-    if (!buried) return null;
 
-    const maybeEarlier = withLabel(map, "unsure").some(sentence => sentence.number < first.number);
+    return { results, first, seconds, startsAtShare, share, buried };
+}
+
+function resultBuried(input: DetectorInput): Finding | null {
+    const place = placementOf(input);
+    if (!place?.buried) return null;
+
+    const { results, first, seconds, startsAtShare, share } = place;
+    const maybeEarlier = withLabel(input.map, "unsure").some(sentence => sentence.number < first.number);
 
     return {
         kind: "result_buried",
@@ -170,7 +201,7 @@ function speedOf(transcript: TranscriptResults, sentences: MappedSentence[]): Sp
 }
 
 // Compare the result with the rest of the same answer, never with other people.
-function resultRushed({ transcript, map }: DetectorInput): Finding | null {
+function resultSpeed({ transcript, map }: DetectorInput) {
     const results = withLabel(map, "result");
     const result = speedOf(transcript, results);
     const rest = speedOf(transcript, map.sentences.filter(sentence => sentence.label !== "result"));
@@ -183,9 +214,15 @@ function resultRushed({ transcript, map }: DetectorInput): Finding | null {
     // Short words raise words per minute on their own, so letters must agree.
     const byWords = (result.words / result.seconds) / (rest.words / rest.seconds);
     const byLetters = (result.letters / result.seconds) / (rest.letters / rest.seconds);
-    const timesFaster = Math.min(byWords, byLetters);
 
-    if (timesFaster < LIMITS.rushedPossible) return null;
+    return { results, result, rest, timesFaster: Math.min(byWords, byLetters) };
+}
+
+function resultRushed(input: DetectorInput): Finding | null {
+    const speed = resultSpeed(input);
+    if (!speed || speed.timesFaster < LIMITS.rushedPossible) return null;
+
+    const { results, result, rest, timesFaster } = speed;
 
     const sure = timesFaster >= LIMITS.rushedSure;
 

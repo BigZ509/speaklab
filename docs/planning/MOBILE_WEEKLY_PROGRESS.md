@@ -1,5 +1,20 @@
 # Mobile Weekly Progress
 
+## Engine coaching, #62 — 2026-12-29
+
+- Chooses one focus per answer: a fix, a strength, or a question when the engine is
+  not sure. The biggest sure problem goes first, then another gets a turn.
+- 60 fix, strength and question patterns written by hand, filled with the
+  person's own words. Two notes on a problem, then drills. Tests cover ten
+  sessions in a row with no repeated wording for the three common problems and a
+  good answer.
+- Remembers pattern names only, never what was said. Notices when an earlier
+  problem is fixed, only when there is proof in the new answer.
+- AI may reword a line only if it keeps the quote, numbers and meaning; otherwise
+  the engine's line is used. No AI is connected.
+- "Answers the question" and "specific story" always report unsure: nothing
+  measures them yet. All wording needs testing with real people (#28).
+
 ## Engine detectors, #61 — 2026-12-29
 
 - Four detectors: no result, buried result, steps told only as "we", and a rushed
