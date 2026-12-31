@@ -15,6 +15,12 @@ export const FIXED = {
   plainReaction: "Okay, I'm with you.",
   plainFollowUp: 'What happened next?',
   wrap: "That's one question done.",
+  beforeNote: "Here's one thing.",
+  noNote: "I don't have one clear note for that answer.",
+  noStory: "I didn't hear a story I can coach yet. Let's try another question.",
+  gentle: "Let's leave that one there.",
+  dropped: "Okay, I'll drop that one.",
+  enough: "Let's leave it there for now.",
 };
 
 export const LIMITS = { reaction: 12, follow_up: 18 };

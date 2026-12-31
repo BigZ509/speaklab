@@ -25,9 +25,11 @@
   .state { position: absolute; left: 16px; bottom: 16px; padding: 6px 12px; border-radius: 8px; background: var(--paper); color: var(--accent); font-weight: 700; font-size: 14px; }
   .talk { padding: 24px; }
   #caption { margin: 0 0 20px; min-height: 2.5em; font: 28px/1.25 var(--display); letter-spacing: -.02em; text-wrap: balance; }
+  #tip { margin: -8px 0 20px; font-size: 17px; }
   #caption span { opacity: .45; }
   #caption span.said { opacity: 1; }
-  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .actions, #extras { display: flex; flex-wrap: wrap; gap: 8px; }
+  #extras { display: contents; }
   button { font: 700 16px/1.2 var(--body); min-height: 48px; padding: 12px 20px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: var(--accent); cursor: pointer; }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   button.primary:hover { background: var(--accent-dark); }
@@ -55,11 +57,12 @@
       <div class="state" id="state">Ready</div>
     </div>
     <div class="talk">
-      <p id="caption">One question, about two minutes. Nia will ask, listen, and ask you one more thing.</p>
+      <p id="caption">One question, about three minutes. Nia will listen, ask you one more thing, then give you one note.</p>
+      <p id="tip" hidden></p>
       <p class="error" id="error" role="alert" hidden></p>
       <div class="actions">
         <button type="button" class="primary" id="main">Start</button>
-        <button type="button" id="other" hidden></button>
+        <div id="extras"></div>
       </div>
       <p class="note" id="note">Nia is an AI. Your recordings go to ElevenLabs and OpenAI so she can reply. This demo doesn't save them. Please use a made-up or harmless story.</p>
     </div>
@@ -76,26 +79,26 @@
 </main>
 <script>
   const $ = (id) => document.getElementById(id);
-  const main = $('main'), other = $('other'), caption = $('caption'), errorBox = $('error');
+  const main = $('main'), extras = $('extras'), tip = $('tip'), caption = $('caption'), errorBox = $('error');
   const mouth = $('mouth').getContext('2d');
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   const MAX_ANSWER_MS = 180000, QUIET_NUDGE_MS = 8000, HEARD_LEVEL = 0.015;
-  const RESULTS = { live: 'Nia', plain: 'Backup line', unheard: 'Not heard', painful: 'Offered a choice', asked: 'Your story', danger: 'Stopped' };
-  let sound, output, session, lines, recording = null, answers = 0, mainAction = begin, otherAction = null;
+  const RESULTS = { live: 'Nia', plain: 'Backup line', unheard: 'Not heard', painful: 'Offered a choice', asked: 'Your story', danger: 'Stopped', fixed: 'Fixed', 'not yet': 'Not yet' };
+  const visitor = crypto.randomUUID(); // reload the page to be someone new
+  let sound, output, session, lines, recording = null, answers = 0, mainAction = begin, takes = [], note = null;
 
   main.onclick = () => mainAction();
-  other.onclick = () => otherAction?.();
 
-  function show(state, label, action, { disabled = false, second } = {}) {
+  function show(state, label, action, { disabled = false, more = [] } = {}) {
     $('state').textContent = state;
     $('announce').textContent = state;
     main.textContent = label;
     main.disabled = disabled;
     mainAction = action ?? (() => {});
-    other.hidden = !second;
-    other.textContent = second?.label ?? '';
-    otherAction = second?.action ?? null;
+    extras.replaceChildren(...more.map(([text, onclick]) => Object.assign(document.createElement('button'), { type: 'button', textContent: text, onclick })));
   }
+  function setTip(text) { tip.textContent = text ?? ''; tip.hidden = !text; }
+  const busy = (state, label = 'One moment…') => show(state, label, null, { disabled: true });
   function fail(message) { errorBox.textContent = message; errorBox.hidden = !message; }
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));
   const post = (path, body, headers = {}) => fetch(path, { method: 'POST', body, headers: { 'X-Nia-Demo': '1', ...headers } });
@@ -165,6 +168,50 @@
     spans.forEach(({ span }) => span.classList.add('said'));
   }
 
+  // Plays the person's own words back. The recording never leaves this page's memory.
+  async function playMoment(moment) {
+    const audio = takes[moment.answer];
+    if (!audio) return;
+    const clip = await sound.decodeAudioData(await audio.arrayBuffer());
+    const source = sound.createBufferSource();
+    source.buffer = clip;
+    source.connect(sound.destination);
+    const from = Math.max(0, moment.start - 0.15);
+    const ended = new Promise((done) => { source.onended = done; });
+    source.start(0, from, moment.end + 0.25 - from);
+    await ended;
+  }
+  const hear = (label, moment, back) => [label, async () => {
+    busy('Playing your answer', 'Playing…');
+    await playMoment(moment).catch(() => fail('That moment couldn’t be played.'));
+    back();
+  }];
+
+  // After her note: what the person can do with it.
+  function offerRetry(label) {
+    caption.textContent = note.say;
+    setTip(note.tryThis);
+    show('Your turn', label, listen, { more: [
+      ...(note.moment ? [hear('Hear that moment', note.moment, () => offerRetry(label))] : []),
+      ["That's not right", () => leave(lines.dropped)],
+      ['Finish', () => leave(lines.wrap)],
+    ] });
+    main.focus({ preventScroll: true });
+  }
+  async function leave(line) {
+    busy('Nia is talking');
+    setTip();
+    post(`/choice?id=${session}&pick=finish`).catch(() => {});
+    await say(line);
+    show('Finished', 'Start again', begin);
+  }
+  function finished(text, moments) {
+    const again = () => finished(text, moments);
+    if (text) caption.textContent = text;
+    show('Finished', 'Start again', begin, { more: moments.filter(([, moment]) => moment).map(([label, moment]) => hear(label, moment, again)) });
+    main.focus({ preventScroll: true });
+  }
+
   function micProblem(error) {
     if (error.name === 'NotAllowedError') return 'The microphone is blocked. Allow it for this page in your browser’s site settings, then try again.';
     if (error.name === 'NotFoundError') return 'No microphone was found. Connect one, then try again.';
@@ -175,7 +222,10 @@
 
   async function begin() {
     fail('');
-    show('Getting ready', 'Starting…', null, { disabled: true });
+    setTip();
+    takes = [];
+    note = null;
+    busy('Getting ready', 'Starting…');
     sound ??= new AudioContext();
     if (!output) {
       output = sound.createAnalyser();
@@ -190,7 +240,7 @@
       return show('Ready', 'Try again', begin);
     }
     try {
-      const response = await post('/start');
+      const response = await post(`/start?person=${visitor}`);
       if (!response.ok) throw new Error();
       ({ id: session, lines } = await response.json());
     } catch {
@@ -203,6 +253,8 @@
     await say(lines.question);
     yourTurn();
   }
+  // Back to whatever the person was about to do.
+  const resume = () => (note ? offerRetry('Try again') : yourTurn());
   function yourTurn() {
     show('Your turn', 'Answer', listen);
     main.focus({ preventScroll: true });
@@ -210,9 +262,9 @@
 
   async function listen() {
     fail('');
-    show('Opening the microphone', 'One moment…', null, { disabled: true });
+    busy('Opening the microphone');
     let stream;
-    try { stream = await openMic(); } catch (error) { fail(micProblem(error)); return yourTurn(); }
+    try { stream = await openMic(); } catch (error) { fail(micProblem(error)); return resume(); }
     const type = ['audio/webm;codecs=opus', 'audio/mp4'].find((t) => MediaRecorder.isTypeSupported(t));
     const recorder = new MediaRecorder(stream, type ? { mimeType: type } : {});
     const input = sound.createAnalyser();
@@ -245,21 +297,22 @@
     micSource.disconnect();
     closeMic(stream);
     if (mine.heard < 3) {
-      show('Nia is talking', 'One moment…', null, { disabled: true });
+      busy('Nia is talking');
       await say(lines.unheard);
-      return yourTurn();
+      return resume();
     }
     await send(new Blob(chunks, { type: recorder.mimeType }), mine);
   }
 
   async function send(audio, { doneAt, from }) {
-    show('Thinking', 'One moment…', null, { disabled: true });
-    let waitMs = null, spoken = Promise.resolve(), end = null, problem = null;
+    busy('Thinking');
+    setTip();
+    let waitMs = null, spoken = Promise.resolve(), end = null, problem = null, checked = null, lastLine = '';
     try {
       const response = await post(`/turn?id=${session}`, audio, { 'Content-Type': audio.type || 'audio/webm' });
       if (!response.ok) {
         fail((await response.json()).error);
-        return response.status === 404 || response.status === 429 ? show('Ended', 'Start again', begin) : yourTurn();
+        return response.status === 404 || response.status === 429 ? show('Ended', 'Start again', begin) : resume();
       }
       const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
       let rest = '';
@@ -270,6 +323,9 @@
         rest = parts.pop();
         for (const event of parts.filter(Boolean).map((part) => JSON.parse(part))) {
           if (event.type === 'heard') $('heard').textContent = `Last answer, as Nia heard it: “${event.text}”`;
+          if (event.type === 'note') note = event;
+          if (event.type === 'checked') checked = event;
+          if (event.type === 'line') lastLine ||= event.text;
           if (event.type === 'line') spoken = spoken.then(() => say(event, () => { waitMs ??= performance.now() - doneAt; }));
           if (event.type === 'failed') problem = event.message;
           if (event.type === 'done') end = event;
@@ -278,7 +334,7 @@
       }
       await spoken;
     } catch { problem = 'The connection to the demo server dropped. Try that answer again.'; }
-    if (!end) { fail(problem ?? 'Nia didn’t finish her reply. Try that answer again.'); return yourTurn(); }
+    if (!end) { fail(problem ?? 'Nia didn’t finish her reply. Try that answer again.'); return resume(); }
 
     addTime(end, waitMs);
     post('/timing', JSON.stringify({ kind: end.kind, waitMs, answerMs: doneAt - from, timings: end.timings })).catch(() => {});
@@ -290,14 +346,21 @@
     }
     if (end.kind === 'painful') {
       const pick = (choice, line) => async () => {
-        show('Nia is talking', 'One moment…', null, { disabled: true });
+        busy('Nia is talking');
         await post(`/choice?id=${session}&pick=${choice}`);
         await say(line);
         yourTurn();
       };
-      return show('Your choice', 'Keep going', pick('keep', lines.keepGoing), { second: { label: 'Pick another question', action: pick('another', lines.another) } });
+      return show('Your choice', 'Keep going', pick('keep', lines.keepGoing), { more: [['Pick another question', pick('another', lines.another)]] });
     }
-    if (end.over) return show('Finished', 'Start again', begin);
+    if (end.kind === 'live' || end.kind === 'plain') takes.push(audio);
+    if (checked) takes[2] = audio;
+    if (end.next === 'retry') {
+      if (!checked) return offerRetry(note.kind === 'ask' ? 'Answer' : 'Try that part again');
+      return offerRetry('Try once more');
+    }
+    if (checked) return finished(checked.fixed ? lastLine : '', [['Hear before', note.moment], ['Hear after', checked.moment]]);
+    if (end.over) return finished(note?.say, [['Hear that moment', note?.moment]]);
     yourTurn();
   }
 

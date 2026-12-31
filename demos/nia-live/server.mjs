@@ -4,16 +4,19 @@ import { randomUUID } from 'node:crypto';
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import * as services from './services.mjs';
+import { checkRetry, chooseNote, readAnswer, toTranscript } from './coaching.mjs';
 import { FIXED, INSTRUCTIONS, QUESTION, REPLY_SCHEMA, buildInput, chooseLines, opening, soundsDangerous, words } from './guide.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const MAX_AUDIO = 10 * 1024 * 1024;
 const SESSION_LIFE_MS = 30 * 60 * 1000;
 const PAGE_FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/nia.jpg': ['nia.jpg', 'image/jpeg'] };
-const PAGE_LINES = ['hello', 'question', 'nudge', 'unheard', 'keepGoing', 'another'];
+const PAGE_LINES = ['hello', 'question', 'nudge', 'unheard', 'keepGoing', 'another', 'dropped', 'wrap'];
+const MAX_RETRIES = 2;
 
-export function createServer({ transcribe, think, speak, warmUp = () => {}, dataDir = `${HERE}.data`, maxAnswers = 100 }) {
+export function createServer({ transcribe, think, speak, ask, warmUp = () => {}, dataDir = `${HERE}.data`, maxAnswers = 100 }) {
   const sessions = new Map();
+  const memories = new Map(); // which notes each visitor has had, never what they said
   let fixedLines;
   let usage = Promise.resolve();
 
@@ -57,15 +60,19 @@ export function createServer({ transcribe, think, speak, warmUp = () => {}, data
       const from = performance.now();
       try { return await work(); } finally { timings[name] = Math.round(performance.now() - from); }
     };
-    let transcript;
+    let transcript, heard;
     warmUp();
     try {
-      transcript = (await mark('transcribe', () => transcribe(audio, type))).text.trim();
+      heard = toTranscript(await mark('transcribe', () => transcribe(audio, type)));
+      transcript = heard.text.trim();
     } catch (error) {
       console.error(`Transcription failed: ${error.message}`);
       return send({ type: 'failed', message: "Nia couldn't hear that because the transcription service failed. Try again." });
     }
     send({ type: 'heard', text: transcript });
+
+    const read = () => readAnswer(heard, session.question, ask);
+    if (session.note) return takeRetry({ session, transcript, read, mark, timings, send, started });
 
     const answers = [...session.answers, { text: transcript }];
     let reply = null;
@@ -83,21 +90,78 @@ export function createServer({ transcribe, think, speak, warmUp = () => {}, data
     const result = chooseLines({ transcript, reply, usedOpenings: session.openings, isLast, painfulOk: session.painfulOk });
     if (result.problems.length) console.warn(`Used a plain line: ${result.problems.join('; ')}`);
 
-    if (result.kind === 'live' || result.kind === 'plain') {
+    const counts = result.kind === 'live' || result.kind === 'plain';
+    if (counts) {
+      // Reading starts now, while Nia talks, so her note is ready sooner.
+      session.reads.push(read());
       session.answers.push({ text: transcript, followUp: result.lines[1] });
       if (result.kind === 'live') session.openings.push(opening(result.lines[0]));
     }
     // Both lines are voiced together, and the reaction is sent as soon as it's ready.
     const from = performance.now();
-    const clips = result.lines.map((line) => voice(line));
+    const coaching = counts && isLast;
+    const clips = (coaching ? result.lines.slice(0, 1) : result.lines).map((line) => voice(line));
     for (const [index, clip] of clips.entries()) {
       send({ type: 'line', ...(await clip) });
       timings[index === 0 ? 'voiceFirst' : 'voiceSecond'] = Math.round(performance.now() - from);
       if (index === 0) timings.firstLineReady = Math.round(performance.now() - started);
     }
-    const over = result.kind === 'danger' || (isLast && ['live', 'plain'].includes(result.kind));
+    const next = result.kind === 'danger' ? 'end' : coaching ? await giveNote(session, mark, send) : 'answer';
+    if (next === 'end') sessions.delete(session.id);
+    send({ type: 'done', kind: result.kind, next, over: next === 'end', timings });
+  }
+
+  async function sayAll(lines, send) {
+    for (const clip of lines.filter(Boolean).map((line) => voice(line))) send({ type: 'line', ...(await clip) });
+  }
+
+  // One note after both answers. Returns what the page should offer next.
+  async function giveNote(session, mark, send) {
+    if (session.painfulOk) { // nobody gets coached on how they told a painful story
+      await sayAll([FIXED.gentle], send);
+      return 'end';
+    }
+    const { note, memory, story } = await mark('note', async () => {
+      const [first, second] = await Promise.all(session.reads);
+      session.first = first;
+      return chooseNote({ first, second, memory: memories.get(session.person) ?? { entries: [] }, attemptId: session.id });
+    });
+    memories.set(session.person, memory);
+    if (!note) {
+      await sayAll(story ? [FIXED.noNote, FIXED.wrap] : [FIXED.noStory], send);
+      return 'end';
+    }
+    send({ type: 'note', ...note });
+    await sayAll([note.kind === 'fix' && FIXED.beforeNote, note.say, note.tryThis, note.kind === 'strength' && FIXED.wrap], send);
+    if (note.kind === 'strength') return 'end';
+    session.note = note;
+    return 'retry';
+  }
+
+  async function takeRetry({ session, transcript, read, mark, timings, send, started }) {
+    if (words(transcript).length < 2) {
+      await sayAll([FIXED.unheard], send);
+      return send({ type: 'done', kind: 'unheard', next: 'retry', over: false, timings });
+    }
+    // Every answer gets the danger check, a retry too.
+    const [retry, situation] = await mark('write', () => Promise.all([
+      read(),
+      soundsDangerous(transcript) ? 'danger' : think({
+        instructions: INSTRUCTIONS, schema: REPLY_SCHEMA,
+        input: buildInput({ question: session.question, answers: [{ text: transcript }] }),
+      }).then(({ reply }) => reply.situation, (error) => console.error(`Safety check failed: ${error.message}`)),
+    ]));
+    if (situation === 'danger') {
+      sessions.delete(session.id);
+      return send({ type: 'done', kind: 'danger', next: 'end', over: true, timings });
+    }
+    const { fixed, say, moment } = checkRetry({ note: session.note, retry, first: session.first });
+    const over = fixed || ++session.retries >= MAX_RETRIES;
+    send({ type: 'checked', fixed, moment });
+    timings.firstLineReady = Math.round(performance.now() - started);
+    await sayAll([fixed || !over ? say : null, fixed ? FIXED.wrap : over ? FIXED.enough : null], send);
     if (over) sessions.delete(session.id);
-    send({ type: 'done', kind: result.kind, over, timings });
+    send({ type: 'done', kind: fixed ? 'fixed' : 'not yet', next: over ? 'end' : 'retry', over, timings });
   }
 
   const json = (response, status, body) => {
@@ -130,7 +194,7 @@ export function createServer({ transcribe, think, speak, warmUp = () => {}, data
     if (url.pathname === '/start') {
       const now = Date.now();
       for (const [id, session] of sessions) if (now - session.at > SESSION_LIFE_MS) sessions.delete(id);
-      const session = { id: randomUUID(), at: now, question: QUESTION, answers: [], openings: [], painfulOk: false, busy: false };
+      const session = { id: randomUUID(), at: now, person: url.searchParams.get('person') ?? 'someone', question: QUESTION, answers: [], reads: [], openings: [], note: null, retries: 0, painfulOk: false, busy: false };
       sessions.set(session.id, session);
       const lines = await loadFixedLines().catch((error) => {
         console.error(`Voice failed: ${error.message}`);
@@ -142,7 +206,7 @@ export function createServer({ transcribe, think, speak, warmUp = () => {}, data
       const body = JSON.parse((await readBody(request, 2000)) ?? '{}');
       const number = (value) => (Number.isFinite(value) ? Math.round(value) : null);
       const row = { at: new Date().toISOString(), kind: String(body.kind).slice(0, 10), waitMs: number(body.waitMs), answerMs: number(body.answerMs) };
-      for (const name of ['transcribe', 'write', 'voiceFirst', 'voiceSecond', 'firstLineReady']) row[name] = number(body.timings?.[name]);
+      for (const name of ['transcribe', 'write', 'voiceFirst', 'voiceSecond', 'firstLineReady', 'note']) row[name] = number(body.timings?.[name]);
       await mkdir(dataDir, { recursive: true });
       await appendFile(`${dataDir}/timings.jsonl`, `${JSON.stringify(row)}\n`);
       return json(response, 200, {});
@@ -150,9 +214,10 @@ export function createServer({ transcribe, think, speak, warmUp = () => {}, data
     const session = sessions.get(url.searchParams.get('id'));
     if (!session) return json(response, 404, { error: 'This conversation ended. Start again.' });
     if (url.pathname === '/choice') {
-      if (url.searchParams.get('pick') === 'another') {
-        Object.assign(session, { question: FIXED.another, answers: [], painfulOk: false });
-      } else session.painfulOk = true;
+      const pick = url.searchParams.get('pick');
+      if (pick === 'another') Object.assign(session, { question: FIXED.another, answers: [], reads: [], painfulOk: false });
+      else if (pick === 'keep') session.painfulOk = true;
+      else if (pick === 'finish') sessions.delete(session.id);
       return json(response, 200, {});
     }
     if (url.pathname !== '/turn') return json(response, 404, { error: 'Not found' });
@@ -186,7 +251,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   for (const key of ['ELEVENLABS_API_KEY', 'OPENAI_API_KEY']) if (!process.env[key]) throw new Error(`${key} is missing`);
   const port = Number(process.env.PORT ?? 4321);
   createServer({
-    transcribe: services.transcribers.scribe_v3, think: services.think, speak: services.speak, warmUp: services.warmUp,
+    transcribe: services.transcribers.scribe_v3, think: services.think, speak: services.speak, ask: services.ask, warmUp: services.warmUp,
     maxAnswers: Number(process.env.NIA_MAX_ANSWERS ?? 100),
   }).listen(port, '127.0.0.1', () => console.log(`Nia is at http://localhost:${port}`));
 }

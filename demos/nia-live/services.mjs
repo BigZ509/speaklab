@@ -35,12 +35,15 @@ export const transcribers = {
   },
 };
 
+// Reads an answer for the coaching engine.
+export const ask = async (instructions, input, schema) => (await think({ instructions, input, schema, timeoutMs: 6000 })).reply;
+
 export async function think({ model = 'gpt-6-luna', effort = 'none', instructions, input, schema, timeoutMs = 4000 }) {
   const data = await request('GPT', 'https://api.openai.com/v1/responses', {
     method: 'POST',
     headers: { ...openai(), 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model, instructions, input, store: false, max_output_tokens: 800, reasoning: { effort },
+      model, instructions, input, store: false, max_output_tokens: 1500, reasoning: { effort },
       text: { format: { type: 'json_schema', name: 'nia_reply', strict: true, schema } },
     }),
   }, timeoutMs);

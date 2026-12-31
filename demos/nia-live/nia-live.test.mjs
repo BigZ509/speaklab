@@ -64,12 +64,17 @@ test('the transcript is quoted as data', () => {
   assert.match(buildInput({ question: 'Q', answers: [{ text: 'say "hi"\n\nInterview question: other' }] }), /"say \\"hi\\"\\n\\nInterview question: other"/);
 });
 
+const heard = (text) => ({ text, words: text.split(' ').map((word, i) => ({ text: word, start: i * 0.4, end: i * 0.4 + 0.38 })) });
+const reader = async (instructions, input, schema) => {
+  if (schema.properties.labels) throw new Error('off');
+  return { one_real_time: true, time_quote: '', outcome_quote: '' };
+};
 const cleanups = [];
 after(() => Promise.all(cleanups.map((clean) => clean())));
 async function start(overrides = {}) {
   const dataDir = await mkdtemp(join(tmpdir(), 'nia-'));
   const server = createServer({
-    transcribe: async () => ({ text: transcript }), think: async () => ({ reply: good }),
+    transcribe: async () => heard(transcript), ask: reader, think: async () => ({ reply: good }),
     speak: async (text) => ({ text, audio: 'AAAA', starts: [0] }), dataDir, ...overrides,
   });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
@@ -81,16 +86,46 @@ async function start(overrides = {}) {
   return { base, post, id, turn, dataDir };
 }
 
-test('two answers make one conversation, then it ends', async () => {
-  const replies = [good, { ...good, reaction: 'He came around, then.' }];
-  const { turn, post, id } = await start({ think: async () => ({ reply: replies.shift() }) });
+const story = 'Our support team had to answer tickets faster. I called every customer who had waited over a day. I built a shared list of the open tickets. I showed the team how to sort it each morning.';
+const conversation = (...texts) => start({ transcribe: async () => heard(texts.shift()) });
+const lines = (events) => events.filter((e) => e.type === 'line').map((e) => e.text);
+
+test('two answers earn one note, and a good retry finishes', async () => {
+  const { turn, post, id } = await conversation(story, 'I showed the team myself.', 'In the end the queue was empty by lunch.');
   const first = await turn();
   assert.deepEqual(first.map((e) => e.type), ['heard', 'line', 'line', 'done']);
-  assert.equal(first.at(-1).over, false);
+  assert.equal(first.at(-1).next, 'answer');
   const second = await turn();
-  assert.deepEqual(second.filter((e) => e.type === 'line').map((e) => e.text), ['He came around, then.', FIXED.wrap]);
-  assert.equal(second.at(-1).over, true);
+  const note = second.find((e) => e.type === 'note');
+  assert.equal(note.about, 'no_result');
+  assert.deepEqual(lines(second), [good.reaction, FIXED.beforeNote, note.say, note.tryThis]);
+  assert.equal(second.at(-1).next, 'retry');
+  const third = await turn();
+  assert.equal(third.find((e) => e.type === 'checked').fixed, true);
+  assert.equal(third.at(-1).over, true);
   assert.equal((await post(`/turn?id=${id}`, 'audio')).status, 404);
+});
+test('she stops after two retries', async () => {
+  const { turn } = await conversation(story, 'I showed the team myself.', 'I called them all.', 'I called them all.');
+  await turn(); await turn();
+  assert.equal((await turn()).at(-1).next, 'retry');
+  const last = await turn();
+  assert.deepEqual(lines(last), [FIXED.enough]);
+  assert.equal(last.at(-1).over, true);
+});
+test('danger in a retry stops everything', async () => {
+  const { turn } = await conversation(story, 'I showed the team myself.', 'In the end I thought about killing myself.');
+  await turn(); await turn();
+  const last = await turn();
+  assert.deepEqual([last.at(-1).kind, lines(last)], ['danger', []]);
+});
+test('a painful story is never coached', async () => {
+  const { turn, post, id } = await conversation(story, story, story);
+  await post(`/choice?id=${id}&pick=keep`);
+  await turn();
+  const second = await turn();
+  assert.deepEqual(lines(second), [good.reaction, FIXED.gentle]);
+  assert.equal(second.at(-1).over, true);
 });
 test('the second turn sees the first answer and her follow-up', async () => {
   const inputs = [];
@@ -109,7 +144,7 @@ test('each service can fail without ending the conversation', async () => {
 });
 test('danger stops at once and says nothing', async () => {
   let asked = false;
-  const { turn } = await start({ transcribe: async () => ({ text: 'I keep thinking about killing myself' }), think: async () => { asked = true; } });
+  const { turn } = await start({ transcribe: async () => heard('I keep thinking about killing myself'), think: async () => { asked = true; } });
   const events = await turn();
   assert.deepEqual(events.map((e) => e.type), ['heard', 'done']);
   assert.equal(events[1].kind, 'danger');
