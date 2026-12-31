@@ -27,6 +27,8 @@ const hedgePhrases = [
     ["maybe"], ["probably"], ["hopefully"]
 ];
 
+export const isNumberWord = (word: string) => /\p{N}/u.test(word) || numberWords.has(word);
+
 // "the kind of project" and "a new sort of tool" name a type, not a doubt.
 const typeWords = new Set(["a", "an", "the", "this", "that", "these", "those", "what", "which", "some", "any", "every", "same"]);
 
@@ -75,7 +77,7 @@ export function wordingSignals(transcript: TranscriptResults): WordingSignals {
             signals.firstPersonSingular.push(index);
         } else if (plural.has(base) && !isCountry) {
             signals.firstPersonPlural.push(index);
-        } else if (/\p{N}/u.test(word) || numberWords.has(word)) {
+        } else if (isNumberWord(word)) {
             signals.numbers.push(index);
         }
     });

@@ -1,0 +1,112 @@
+{
+  "timeline": {
+    "schemaVersion": 1,
+    "analysisId": "analysis-1",
+    "recording": {
+      "recordingId": "recording-1",
+      "durationMs": 30000
+    },
+    "producers": [
+      {
+        "producerId": "asr",
+        "kind": "asr",
+        "provider": null,
+        "model": null,
+        "modelVersion": null,
+        "configVersion": null
+      },
+      {
+        "producerId": "legacy-filler-rules",
+        "kind": "event-detector",
+        "provider": "speaklab",
+        "model": "speechEngine/fillers",
+        "modelVersion": "fillers-ts-2026-12",
+        "configVersion": null
+      }
+    ],
+    "transcript": {
+      "status": "available",
+      "layerId": "words",
+      "producerId": "asr",
+      "text": "I like working with people.",
+      "words": [
+        {
+          "id": "w1",
+          "text": "I",
+          "timeStatus": "known",
+          "startMs": 0,
+          "endMs": 380,
+          "confidence": null
+        },
+        {
+          "id": "w2",
+          "text": "like",
+          "timeStatus": "known",
+          "startMs": 400,
+          "endMs": 780,
+          "confidence": null
+        },
+        {
+          "id": "w3",
+          "text": "working",
+          "timeStatus": "known",
+          "startMs": 800,
+          "endMs": 1180,
+          "confidence": null
+        },
+        {
+          "id": "w4",
+          "text": "with",
+          "timeStatus": "known",
+          "startMs": 1200,
+          "endMs": 1580,
+          "confidence": null
+        },
+        {
+          "id": "w5",
+          "text": "people.",
+          "timeStatus": "known",
+          "startMs": 1600,
+          "endMs": 1980,
+          "confidence": null
+        }
+      ]
+    },
+    "speech": {
+      "status": "unavailable",
+      "reason": "The live API does not run voice-activity detection."
+    },
+    "events": [],
+    "alignment": {
+      "status": "unavailable",
+      "reason": "No speech layer to align against."
+    }
+  },
+  "response": {
+    "schemaVersion": 1,
+    "engineVersion": "coach-2026-12",
+    "checks": [
+      {
+        "id": "answers_question",
+        "status": "not_applicable"
+      },
+      {
+        "id": "specific_story",
+        "status": "not_applicable"
+      },
+      {
+        "id": "clear_i",
+        "status": "not_applicable"
+      },
+      {
+        "id": "has_result",
+        "status": "not_applicable"
+      },
+      {
+        "id": "easy_to_follow",
+        "status": "not_applicable"
+      }
+    ],
+    "focus": null
+  }
+}

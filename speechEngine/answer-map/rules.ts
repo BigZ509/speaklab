@@ -4,7 +4,12 @@
 export const ANSWER_PARTS = ["setup", "task", "action", "result", "reflection", "off_topic"] as const;
 export type AnswerPart = (typeof ANSWER_PARTS)[number];
 
-export type RuleMatch = { label: AnswerPart; reason: string };
+export type RuleMatch = {
+    label: AnswerPart;
+    reason: string;
+    // True when the same words could describe the problem: "Sales fell by half."
+    couldBeTheProblem: boolean;
+};
 
 const fillers = /\b(?:u+h+|u+m+|erm?|hmm+|you know|i mean)\b/g;
 
@@ -13,7 +18,7 @@ const doer = "(?<!\\b(?:when|while|before|after|if|because|once|until|since|what
 const irregularVerbs = "built|rebuilt|wrote|rewrote|made|led|ran|drew|spoke|told|met|took|set|sat|brought|chose|began|gave|taught|found|put|held|went|kept|sent|split|broke|cut|did";
 // Past-tense words that describe a state or a job, not a step someone took.
 const notSteps = "needed|wanted|worked|joined|learned|realized|realised|noticed|loved|hoped|believed|liked|seemed|used to|lived|graduated|studied|started at|started in|moved to|ended|failed|succeeded|missed|had";
-const action = new RegExp(`${doer}(?!(?:${notSteps})\\b)(?:${irregularVerbs}|\\w{2,}ed)\\b`);
+const action = new RegExp(`${doer}(?!(?:${notSteps})\\b)(?:${irregularVerbs}|\\w{2,}ed)\\b|\\bmy part was\\b`);
 
 // The amount has to belong to the change: "cut wait times by 30 percent" is an
 // outcome, but "raised three issues" is a step. A drop "the year before" is background.
@@ -43,6 +48,9 @@ export function labelByRule(text: string): RuleMatch | null {
         if (cue.pattern.test(plain)) found.set(cue.label, cue.reason);
     }
 
+    const namesOutcome = found.has("result") && !/^by the end of\b/.test(plain);
+    const saysWhoDidIt = found.has("action");
+
     // "We cut wait times by 30 percent" is something they did, told as an outcome.
     if (change.test(plain) && !background.test(plain)) {
         found.set("result", "gives a change with a figure");
@@ -54,5 +62,5 @@ export function labelByRule(text: string): RuleMatch | null {
     if (found.size !== 1) return null;
 
     const [[label, reason]] = found;
-    return { label, reason };
+    return { label, reason, couldBeTheProblem: label === "result" && !namesOutcome && !saysWhoDidIt };
 }

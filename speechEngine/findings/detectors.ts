@@ -58,14 +58,16 @@ export function detectFindings(input: DetectorInput): Finding[] {
 
 // Words that show an earlier problem is really gone. Null means we cannot tell:
 // a finding that did not fire is not proof on its own.
-export function evidenceOfFix(kind: Finding["kind"], input: DetectorInput): Evidence[] | null {
+// Pass the first answer when checking a retry. A retry can be one line long, and
+// then its speed is compared with the rest of that first answer.
+export function evidenceOfFix(kind: Finding["kind"], input: DetectorInput, firstAnswer?: DetectorInput): Evidence[] | null {
     const { map } = input;
     if (input.questionKind !== "behavioral" || map.splitBy !== "punctuation") return null;
 
     const results = withLabel(map, "result");
-    const ownStep = withLabel(map, "action").find(step => ownStepIndex(input, step) !== undefined);
+    const ownStep = withLabel(map, "action").find(step => isOwnStep(input, step));
     const place = placementOf(input);
-    const speed = resultSpeed(input);
+    const speed = resultSpeed(input) ?? (firstAnswer ? resultSpeed(input, firstAnswer) : null);
 
     if (kind === "no_result") return results.length > 0 ? results.map(wordsOf) : null;
     if (kind === "we_hides_you") return ownStep ? [wordsOf(ownStep)] : null;
@@ -73,7 +75,7 @@ export function evidenceOfFix(kind: Finding["kind"], input: DetectorInput): Evid
         return speed && speed.timesFaster < LIMITS.rushedPossible ? results.map(wordsOf) : null;
     }
 
-    return place && place.seconds >= LIMITS.buriedMinSeconds && !place.buried ? results.map(wordsOf) : null;
+    return place && Number.isFinite(place.startsAtShare) && !place.lateAndQuick ? results.map(wordsOf) : null;
 }
 
 // An unsure finding may become a question, but never the main advice.
@@ -108,10 +110,12 @@ function noResult({ map }: DetectorInput): Finding | null {
     };
 }
 
-// "I called" is the speaker's step; "we showed my manager" is not.
-function ownStepIndex({ transcript }: Pick<DetectorInput, "transcript">, step: MappedSentence): number | undefined {
-    return wordingSignals(transcript).firstPersonSingular.find(index =>
+// "I called" and "my part was" are the speaker's step; "we showed my manager" is not.
+function isOwnStep({ transcript }: Pick<DetectorInput, "transcript">, step: MappedSentence): boolean {
+    const saysI = wordingSignals(transcript).firstPersonSingular.some(index =>
         index >= step.startWordIndex && index <= step.endWordIndex && /^\W*i\b/i.test(transcript.words[index].word));
+
+    return saysI || /\bmy (?:part|role|job) was\b/i.test(step.text);
 }
 
 function weHidesYou({ transcript, map }: DetectorInput): Finding | null {
@@ -121,7 +125,7 @@ function weHidesYou({ transcript, map }: DetectorInput): Finding | null {
 
     const actions = withLabel(map, "action");
     const weSteps = actions.filter(step => firstPersonPlural.some(inside(step)));
-    const hasOwnStep = actions.some(step => ownStepIndex({ transcript }, step) !== undefined);
+    const hasOwnStep = actions.some(step => isOwnStep({ transcript }, step));
 
     if (weSteps.length < 2 || hasOwnStep) return null;
 
@@ -155,11 +159,10 @@ function placementOf({ transcript, map }: DetectorInput) {
     const share = results.reduce((sum, sentence) => sum + wordCount(sentence), 0) / words.length;
 
     // Written so that broken times (NaN) also give no finding.
-    const buried = seconds >= LIMITS.buriedMinSeconds &&
-        startsAtShare >= LIMITS.buriedStartsAfter &&
-        share <= LIMITS.buriedMaxShare;
+    const lateAndQuick = startsAtShare >= LIMITS.buriedStartsAfter && share <= LIMITS.buriedMaxShare;
+    const buried = lateAndQuick && seconds >= LIMITS.buriedMinSeconds;
 
-    return { results, first, seconds, startsAtShare, share, buried };
+    return { results, first, seconds, startsAtShare, share, lateAndQuick, buried };
 }
 
 function resultBuried(input: DetectorInput): Finding | null {
@@ -200,11 +203,11 @@ function speedOf(transcript: TranscriptResults, sentences: MappedSentence[]): Sp
     return total;
 }
 
-// Compare the result with the rest of the same answer, never with other people.
-function resultSpeed({ transcript, map }: DetectorInput) {
-    const results = withLabel(map, "result");
-    const result = speedOf(transcript, results);
-    const rest = speedOf(transcript, map.sentences.filter(sentence => sentence.label !== "result"));
+// Compare the result with the rest of the speaker's own answer, never with other people.
+function resultSpeed(input: DetectorInput, comparedWith: DetectorInput = input) {
+    const results = withLabel(input.map, "result");
+    const result = speedOf(input.transcript, results);
+    const rest = speedOf(comparedWith.transcript, comparedWith.map.sentences.filter(sentence => sentence.label !== "result"));
 
     if (!result || !rest || result.words < LIMITS.rushedMinWords ||
         result.seconds < LIMITS.rushedMinSeconds || rest.words < LIMITS.rushedMinOtherWords) {

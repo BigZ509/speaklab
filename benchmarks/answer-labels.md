@@ -1,7 +1,8 @@
 # Labeling interview answers (#58, #60)
 
 We compare the engine's answer map with labels written by people. Use only your
-own answers or answers from people who agreed in writing. Keep every file in
+own answers or answers from people who agreed in writing
+([draft consent note](answer-consent-note.md)). Keep every file in
 `benchmarks/datasets/`, which Git ignores. This repository is public.
 
 ## Labels
@@ -30,4 +31,14 @@ number is not automatically a result: "I raised three issues" is an action.
 
 The report prints totals only. `accuracyWhenLabeled` shows how often a label was
 right; `coverage` shows how many sentences got one. Add a file of saved AI replies
-as a last argument to score rules plus AI. Hide model names while comparing two.
+as a last argument to score rules plus AI.
+## Comparing two AI models (#60)
+
+1. Ask both models about the same answers, using `buildLabelRequest()`. Save each
+   model's replies as `[{ "id": "a1", "reply": { "labels": [...] } }]`.
+2. Run `node scripts/score-answer-map.cjs compare benchmarks/datasets/answers.json benchmarks/datasets/labels-final.json benchmarks/datasets/replies-1.json benchmarks/datasets/replies-2.json benchmarks/datasets/key.json`
+3. Choose a model from the report, which only says `modelA` and `modelB`. Write
+   the choice down, then open `key.json` to see the names.
+
+`sameSentence` counts the sentences only one model got right. If those two numbers
+are close, the models are not clearly different. Being unsure counts as not right.

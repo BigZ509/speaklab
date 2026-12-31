@@ -27,10 +27,11 @@ export function mapAnswer(transcript: TranscriptResults): AnswerMap {
         splitBy,
         sentences: sentences.map(sentence => {
             const match = labelByRule(sentence.text);
-            const opensWithResult = match?.label === "result" && sentence.number === 1 && sentences.length > 1;
+            const opensTheAnswer = sentence.number === 1 && sentences.length > 1;
 
-            // An opening figure may be the problem, not the outcome: "Sales fell by half."
-            return match && !opensWithResult
+            // An opening like "Sales fell by half" may be the problem, not the outcome.
+            // "In the end we won the account" is an outcome wherever it comes.
+            return match && !(opensTheAnswer && match.couldBeTheProblem)
                 ? { ...sentence, label: match.label, source: "rule", confidence: null, reason: match.reason }
                 : { ...sentence, label: "unsure", source: "none", confidence: null, reason: "no single clear cue" };
         })
