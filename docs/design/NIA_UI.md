@@ -58,6 +58,15 @@ Drawn in code with `react-native-svg` as a separate head and body. She blinks,
 breathes, tilts, looks down and away, smiles, and has six mouth shapes driven by
 ElevenLabs letter timing. She could replace the Rive step in #56 if Marc likes her.
 
+## Opening it
+
+- Browser: `npx expo start --web`, then open `/nia`. Add `?at=coach&t=9` and
+  similar to jump to one moment.
+- iPhone: Expo Go, with `EXPO_PUBLIC_OPEN_ON=/nia` in your local `.env`. Expo Go
+  drops a link's path while sign-in loads, so the app opens there instead.
+- With Reduce Motion on, Nia still blinks and talks, but doesn't breathe, tilt
+  or glide, and the table edge doesn't ripple.
+
 ## Not real yet
 
 - Answers and coaching are written samples. Nothing is recorded or sent.

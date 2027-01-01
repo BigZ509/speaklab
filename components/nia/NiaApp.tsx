@@ -191,6 +191,7 @@ export function NiaApp({ start, frozenAt }: { start?: Partial<Session>; frozenAt
           gaze={gaze}
           speaking={voice.speaking && lines.length > 0}
           still={still || frozenAt !== undefined}
+          frozen={frozenAt !== undefined}
           happy={s.beat === 'end'}
           label={niaLabel[s.beat]}
         />

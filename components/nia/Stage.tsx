@@ -24,11 +24,14 @@ function useGlide(target: number, still: boolean) {
   return value;
 }
 
-/** Blinks every few seconds. Off when the phone asks for reduced motion. */
-function useBlink(still: boolean) {
+/**
+ * Blinks every few seconds. A blink stays on with Reduce Motion, which is about
+ * things sliding and zooming, not small changes in place.
+ */
+function useBlink(frozen: boolean) {
   const [closed, setClosed] = useState(false);
   useEffect(() => {
-    if (still) return;
+    if (frozen) return;
     let timer: ReturnType<typeof setTimeout>;
     const wait = () => {
       timer = setTimeout(() => {
@@ -41,7 +44,7 @@ function useBlink(still: boolean) {
     };
     wait();
     return () => clearTimeout(timer);
-  }, [still]);
+  }, [frozen]);
   return closed;
 }
 
@@ -52,9 +55,12 @@ export function NiaFigure({
   gaze,
   speaking,
   still,
+  frozen,
   happy,
   label,
 }: {
+  /** A design-review snapshot: nothing moves at all. */
+  frozen: boolean;
   happy: boolean;
   at: Place['nia'];
   frame: Frame;
@@ -65,7 +71,7 @@ export function NiaFigure({
   label: string;
 }) {
   const size = niaSize(frame);
-  const closed = useBlink(still);
+  const closed = useBlink(frozen);
   const x = useGlide(at.centerX - size.width / 2, still);
   // Transforms scale around the middle, so shift up by the height that scaling removes.
   const y = useGlide(at.top - (size.height * (1 - at.scale)) / 2, still);
