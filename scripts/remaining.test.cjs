@@ -14,7 +14,7 @@ function load(file, dependencies = {}) {
   vm.runInNewContext(source, { exports, require(name) {
     if (name in dependencies) return dependencies[name];
     throw new Error(`Unexpected dependency: ${name}`);
-  }, console, Error, process: { env: {} } });
+  }, console, Error, process: { env: {} }, __DEV__: false });
   return exports;
 }
 function analyze(tokens) {
@@ -101,7 +101,7 @@ function layoutHarness() {
   const layout = load('app/_layout.tsx', {
     react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native,
     '@react-navigation/native': { DarkTheme: {}, DefaultTheme: {}, ThemeProvider: 'ThemeProvider' },
-    'expo-router': { Stack }, 'expo-status-bar': { StatusBar: 'StatusBar' }, 'react-native-reanimated': {},
+    'expo-router': { Stack, useRouter: () => ({ replace() {} }) }, 'expo-status-bar': { StatusBar: 'StatusBar' }, 'react-native-reanimated': {},
     '@/firebase/config': { auth: {}, db: {} }, '@/hooks/use-color-scheme': { useColorScheme: () => 'light' },
     'firebase/auth': { onAuthStateChanged: (_, cb) => { authChanged = cb; return () => {}; }, signOut: async () => {} },
     'firebase/firestore': { doc: () => ({}), onSnapshot: (_, options, success, failure) => { subscribed++; profileChanged = success; profileFailed = failure; return () => {}; } },
