@@ -487,3 +487,23 @@ tests, blockers, review questions, and deferred work.
   an ESLint 9 deprecation warning. No unrelated dependency upgrades were made.
 - Completed the merge on `integration/week1-sdk58` only. No UI, speech-engine,
   or separate checkout files were changed as part of this conflict resolution.
+
+## Nia interview UI, table concept — 2027-01-01
+
+- Built a new development-only preview at `/nia` from `origin/main` at `837147d`.
+  No existing screen, engine or backend code changed. Design rules, tokens and
+  limits are in [NIA_UI.md](../design/NIA_UI.md).
+- Added `react-native-svg` 15.16.0, Gabarito and Figtree. That is the version
+  Expo SDK 58 bundles, so the preview runs in Expo Go without a new build.
+- Mobbin: looked at Duolingo's
+  [call with Lily](https://mobbin.com/screens/e8f6a18b-fce7-4236-bb62-739cb54cb3e7)
+  and [Falstaff speaking exercise](https://mobbin.com/screens/ed122717-5018-4352-9b1d-673adcf0ecbe).
+  Took the unframed, full-screen character made of simple shapes. Did not copy the
+  characters or layouts.
+- Tapped through a full two-question interview in Chrome at 390x844, and at 375x667
+  with reduced motion: retry, rejected note and ending included. No page errors,
+  sideways scrolling or targets under 44pt were reported.
+  [Screenshots](../design/explorations/nia-table-2027-01/).
+- That run found a bug the unit tests missed: a clip slightly shorter than its
+  timing data froze Nia after her first line. Fixed, with a test.
+- Not tested: iPhone, VoiceOver, large text, real microphone.
