@@ -487,3 +487,36 @@ tests, blockers, review questions, and deferred work.
   an ESLint 9 deprecation warning. No unrelated dependency upgrades were made.
 - Completed the merge on `integration/week1-sdk58` only. No UI, speech-engine,
   or separate checkout files were changed as part of this conflict resolution.
+
+## Nia interview UI, table concept — 2027-01-01
+
+- Built a new development-only preview at `/nia` from `origin/main` at `837147d`.
+  No existing screen, engine or backend code changed. Design rules, tokens and
+  limits are in [NIA_UI.md](../design/NIA_UI.md).
+- Added `react-native-svg` 15.16.0, Gabarito and Figtree. That is the version
+  Expo SDK 58 bundles, so the preview runs in Expo Go without a new build.
+- Mobbin: looked at Duolingo's
+  [call with Lily](https://mobbin.com/screens/e8f6a18b-fce7-4236-bb62-739cb54cb3e7)
+  and [Falstaff speaking exercise](https://mobbin.com/screens/ed122717-5018-4352-9b1d-673adcf0ecbe).
+  Took the unframed, full-screen character made of simple shapes. Did not copy the
+  characters or layouts.
+- Tapped through a full two-question interview in Chrome at 390x844, and at 375x667
+  with reduced motion: retry, rejected note and ending included. No page errors,
+  sideways scrolling or targets under 44pt were reported.
+  [Screenshots](../design/explorations/nia-table-2027-01/).
+- That run found a bug the unit tests missed: a clip slightly shorter than its
+  timing data froze Nia after her first line. Fixed, with a test.
+- Not tested: iPhone, VoiceOver, large text, real microphone.
+
+## Nia interview with the real microphone and sign-in — 2027-01-01
+
+- Replaced the sample answers in `/nia` with the phone's microphone, the existing
+  transcription service and the feedback engine. Added sign in, sign up, password
+  reset and sign out in the new design, using the existing Firebase accounts.
+- Tested in Chrome at 390x844, and at 375x667 with Reduce Motion, using a fake
+  microphone, sign-in and transcription service: wrong password, lost connection and
+  resend, an empty answer, follow-ups, two kinds of note, playback, retry, saving,
+  reload and sign out. No page errors. 297 Node tests, TypeScript and lint pass.
+- The iPhone Simulator opens on the new Home. A real recording on an iPhone, the
+  silent switch, phone calls and VoiceOver are not tested yet.
+- Other screens were drafted and set aside. They need approval one at a time.
