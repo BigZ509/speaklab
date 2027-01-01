@@ -52,6 +52,7 @@ export default function RootLayout() {
           <Stack.Protected guard={!user}>
             <Stack.Screen name="signup" options={{ headerShown: false }} />
           </Stack.Protected>
+          <Stack.Screen name="nia" options={{ headerShown: false }} />
         </Stack>
         <StatusBar style="auto" />
       </ThemeProvider>

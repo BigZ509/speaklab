@@ -1,7 +1,7 @@
 # Nia interview UI
 
-Status: built as a development preview on 2027-01-01, waiting for Marc's review.
-Covers #66, the sample-data version of #67, and the movable art in #56.
+Status: look approved by Marc on 2027-01-01, "good enough now" and open to change.
+Development only. Covers #66, most of #67, and the movable art in #56.
 Code: `components/nia/`. Preview route: `/nia`.
 
 ## The idea
@@ -46,7 +46,8 @@ Type: Gabarito Bold for what is said and for headings, Figtree for reading.
 | --- | --- | --- |
 | `move` | A good line is in the wrong place | An arrow from the line to an empty space at the top |
 | `missing` | Something was never said | An empty space after the last thing you said |
-| `unclear` | A line hides who did it | An empty space under that line |
+| `again` | A line hides who did it, or went by too fast | An empty space under that line |
+| `keep` | A line worked | The line highlighted, with nothing to fix |
 
 After a retry, your new words fill the same space and the old version stays for
 comparison. The coaching contract has no `mark` yet. It sends evidence, so agree
@@ -65,12 +66,28 @@ ElevenLabs letter timing. She could replace the Rive step in #56 if Marc likes h
 - iPhone: Expo Go, with `EXPO_PUBLIC_OPEN_ON=/nia` in your local `.env`. Expo Go
   drops a link's path while sign-in loads, so the app opens there instead.
 - With Reduce Motion on, Nia still blinks and talks, but doesn't breathe, tilt
-  or glide, and the table edge doesn't ripple.
+  or glide. The table edge rises and falls with your voice but doesn't ripple.
 
-## Not real yet
+## What is real
 
-- Answers and coaching are written samples. Nothing is recorded or sent.
-- The table edge moves to a sample voice, not the microphone.
-- Only "Leading a change" has Jessica's voice. The other two show text.
-- "Hear it" has no recording to play, and says so.
-- Light only. Not run on an iPhone, or with VoiceOver or large text.
+- **Microphone:** `use-recorder.ts`. The table edge follows its level. Answers are
+  copied to the phone before anything is sent, and "Try again" resends the same file.
+- **Transcript:** the existing `/transcribe` service, so it needs a signed-in account.
+- **Coaching:** `read-answer.ts` runs the feedback engine on the phone and places its
+  decision on the page. Move this to the backend with #64.
+- **Saved on the phone, per account:** job title, practices, finished answers with
+  their recordings, and which notes Nia has given. Recordings from interviews left
+  early are deleted the next time the app opens.
+
+## Nia's voice
+
+`lines.json` holds every line she can say. `scripts/voice/record_lines.py` records
+new or changed ones with ElevenLabs "Jessica" and saves the letter timing.
+
+## Not done yet
+
+- Her reactions and follow-ups are a fixed set chosen by rules. Replies written for
+  each answer need #64.
+- An interview is not recovered if the app closes partway through (#68).
+- Recordings are not deleted after 30 days, and accounts cannot be deleted (#27, #65).
+- Light only. Not tested with VoiceOver or large text.

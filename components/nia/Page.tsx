@@ -1,27 +1,10 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { Paper, Quiet, Type } from './parts';
-import type { Story } from './stories';
+import { Hear } from './Hear';
+import { Paper, Type } from './parts';
+import type { Story } from './story';
 import { color } from './theme';
-
-/** "Hear it". The preview has no recording, so it says so instead of pretending to play. */
-function Hear({ label }: { label: string }) {
-  const [playing, setPlaying] = useState(false);
-  useEffect(() => {
-    if (!playing) return;
-    const timer = setTimeout(() => setPlaying(false), 2200);
-    return () => clearTimeout(timer);
-  }, [playing]);
-  return (
-    <Quiet
-      icon={playing ? 'volume-x' : 'play'}
-      label={playing ? 'No sound in this preview' : label}
-      onPress={() => setPlaying((on) => !on)}
-      style={styles.hear}
-    />
-  );
-}
 
 function Yours({ children, size }: { children: string; size: number }) {
   return (
@@ -62,18 +45,18 @@ export function Page({
   /** Where the marked space ends, so the screen can bring it into view. */
   onMark: (bottom: number) => void;
 }) {
-  const { mark, answer } = story;
+  const { answer, moments } = story;
+  const mark = dropped ? null : story.mark;
   const [spots, setSpots] = useState<{ slot?: number; line?: number }>({});
-  const marked = !dropped;
   const [nested, setNested] = useState<{ wrap?: number; slot?: number }>({});
   const markEnd =
-    mark.kind === 'move' || nested.slot === undefined || nested.wrap === undefined
+    !mark || mark.kind === 'move' || nested.slot === undefined || nested.wrap === undefined
       ? null
       : nested.wrap + nested.slot;
   useEffect(() => {
     if (markEnd !== null) onMark(markEnd);
   }, [markEnd, onMark]);
-  const space = !marked ? null : (
+  const space = !mark || mark.kind === 'keep' ? null : (
     <View
       key="slot"
       onLayout={({ nativeEvent: { layout } }) => {
@@ -84,7 +67,7 @@ export function Page({
       {retried ? (
         <View>
           <Yours size={size}>{story.retry}</Yours>
-          <Hear label="Hear it now" />
+          <Hear label="Hear it now" moments={story.retryMoment ? [story.retryMoment] : []} />
         </View>
       ) : (
         <Slot label={mark.slot} />
@@ -92,7 +75,7 @@ export function Page({
     </View>
   );
   const arrow =
-    marked && mark.kind === 'move' && !retried && spots.slot !== undefined && spots.line !== undefined
+    mark?.kind === 'move' && !retried && spots.slot !== undefined && spots.line !== undefined
       ? { from: spots.line, to: spots.slot }
       : null;
 
@@ -101,12 +84,12 @@ export function Page({
       <Type face="strong" size={15} ink={color.paperSoft} accessibilityRole="header">
         {story.question.text}
       </Type>
-      {mark.kind === 'move' && space}
+      {mark?.kind === 'move' && space}
       {answer.map((sentence, i) => {
-        const here = marked && i === mark.sentence;
+        const here = i === mark?.sentence;
         return (
           <View
-            key={sentence}
+            key={i}
             style={{ gap: 12 }}
             onLayout={
               here
@@ -123,14 +106,16 @@ export function Page({
               ) : (
                 <Type
                   size={size}
-                  ink={here && mark.kind !== 'missing' ? color.paperSoft : color.ink}
+                  ink={here && mark?.kind !== 'missing' ? color.paperSoft : color.ink}
                 >
                   {sentence}
                 </Type>
               )}
-              {here && <Hear label={retried ? 'Hear it before' : 'Hear it'} />}
+              {here && (
+                <Hear label={retried ? 'Hear it before' : 'Hear it'} moments={moments[i] ? [moments[i]] : []} />
+              )}
             </View>
-            {here && mark.kind !== 'move' && space}
+            {here && mark?.kind !== 'move' && space}
           </View>
         );
       })}
@@ -161,7 +146,6 @@ function MoveArrow({ from, to }: { from: number; to: number }) {
 
 const styles = StyleSheet.create({
   highlight: { backgroundColor: color.table },
-  hear: { alignSelf: 'flex-start', justifyContent: 'flex-start', marginBottom: -8 },
   slot: {
     borderWidth: 2,
     borderStyle: 'dashed',

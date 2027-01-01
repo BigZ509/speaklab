@@ -1,8 +1,8 @@
-import { createAudioPlayer } from 'expo-audio';
+import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 import { useCallback, useEffect, useState } from 'react';
 import type { Mouth } from './Nia';
 import { captionWords, estimateTiming, lineEnded, mouthAt, type Word } from './speech';
-import type { Spoken } from './stories';
+import type { Spoken } from './lines';
 
 const TICK = 40;
 /** If the clip has not started by now, show her words as text instead of waiting. */
@@ -30,7 +30,7 @@ export function useVoice(lines: Spoken[], key: string, frozenAt?: number): Voice
   useEffect(() => {
     if (frozenAt !== undefined || !lines.length) return;
     let index = 0;
-    let player: ReturnType<typeof createAudioPlayer> | null = null;
+    let player: AudioPlayer | null = null;
     let began = Date.now();
     let silentFrom = 0;
     let moved = { position: 0, at: 0 };

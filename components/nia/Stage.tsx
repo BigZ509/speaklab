@@ -152,21 +152,39 @@ function wave(width: number, seconds: number, level: number, offset: number) {
   return `${d} L${width} ${WAVE + 2} Z`;
 }
 
-/** The table's edge. It is flat until the candidate talks, then it moves with their voice. */
-function Edge({ width, live, still }: { width: number; live: boolean; still: boolean }) {
+/**
+ * The table's edge. It is flat until the candidate talks, then it moves with their voice.
+ * With Reduce Motion it keeps one shape and only rises and falls, because it also shows that
+ * the microphone is hearing them.
+ */
+function Edge({
+  width,
+  live,
+  still,
+  frozen,
+  loudness,
+}: {
+  width: number;
+  live: boolean;
+  still: boolean;
+  frozen: boolean;
+  loudness?: (seconds: number) => number;
+}) {
   const [now, setNow] = useState({ seconds: 1.2, level: 0 });
-  const moving = live && !still;
+  const moving = live && !frozen && (!still || !!loudness);
   useEffect(() => {
     if (!moving) return;
     const began = Date.now();
     let level = 0;
     const timer = setInterval(() => {
       const seconds = (Date.now() - began) / 1000;
-      level += (sampleLevel(seconds) - level) * 0.22;
-      setNow({ seconds, level });
+      const heard = loudness ? loudness(seconds) : sampleLevel(seconds);
+      // Rise quickly with a word, settle slowly after it.
+      level += (heard - level) * (heard > level ? 0.45 : 0.14);
+      setNow({ seconds: still ? 1.2 : seconds, level });
     }, 33);
     return () => clearInterval(timer);
-  }, [moving]);
+  }, [loudness, moving, still]);
   const level = moving ? now.level : live ? 0.5 : 0;
   return (
     <Svg width={width} height={WAVE} style={styles.edge}>
@@ -182,8 +200,13 @@ export function Table({
   live,
   still,
   scroll,
+  frozen,
+  loudness,
   children,
 }: {
+  frozen: boolean;
+  /** The microphone's level. Left out in design review, which has no microphone. */
+  loudness?: () => number;
   top: number;
   frame: Frame;
   live: boolean;
@@ -195,7 +218,7 @@ export function Table({
   const slide = useAnimatedStyle(() => ({ transform: [{ translateY: y.get() - scroll.get() }] }));
   return (
     <Animated.View pointerEvents="box-none" style={[styles.table, { height: frame.height + 400 }, slide]}>
-      <Edge width={frame.width} live={live} still={still} />
+      <Edge width={frame.width} live={live} still={still} frozen={frozen} loudness={loudness} />
       {children}
     </Animated.View>
   );

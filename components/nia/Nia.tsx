@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useId } from 'react';
 import Svg, { Circle, ClipPath, Defs, Ellipse, G, Path, Rect } from 'react-native-svg';
 import { color } from './theme';
 
@@ -86,6 +86,7 @@ function MouthShape({ shape }: { shape: Mouth }) {
 }
 
 function Eye({ x, gaze, closed, happy }: { x: number; gaze: Gaze; closed: boolean; happy: boolean }) {
+  const instance = useId().replace(/[^a-zA-Z0-9]/g, '');
   if (closed || happy) {
     const d = happy ? `M${x - 15} 180 Q${x} 164 ${x + 15} 180` : `M${x - 15} 176 Q${x} 185 ${x + 15} 176`;
     return <Path d={d} stroke={hair} strokeWidth={6} strokeLinecap="round" fill="none" />;
@@ -94,7 +95,8 @@ function Eye({ x, gaze, closed, happy }: { x: number; gaze: Gaze; closed: boolea
   const dy = gaze === 'down' ? 8 : gaze === 'away' ? -4 : 0;
   // The lid sits on the iris. A full ring of white around it reads as staring.
   const lid = gaze === 'down' ? 177 : gaze === 'away' ? 161 : 165;
-  const id = `nia-eye-${x}`;
+  // Unique per drawing: two Nias can be mounted at once, and a shared id loses the clip.
+  const id = `nia-eye-${x}-${instance}`;
   return (
     <G>
       <Defs>

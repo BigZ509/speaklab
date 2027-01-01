@@ -507,3 +507,16 @@ tests, blockers, review questions, and deferred work.
 - That run found a bug the unit tests missed: a clip slightly shorter than its
   timing data froze Nia after her first line. Fixed, with a test.
 - Not tested: iPhone, VoiceOver, large text, real microphone.
+
+## Nia interview with the real microphone and sign-in — 2027-01-01
+
+- Replaced the sample answers in `/nia` with the phone's microphone, the existing
+  transcription service and the feedback engine. Added sign in, sign up, password
+  reset and sign out in the new design, using the existing Firebase accounts.
+- Tested in Chrome at 390x844, and at 375x667 with Reduce Motion, using a fake
+  microphone, sign-in and transcription service: wrong password, lost connection and
+  resend, an empty answer, follow-ups, two kinds of note, playback, retry, saving,
+  reload and sign out. No page errors. 297 Node tests, TypeScript and lint pass.
+- The iPhone Simulator opens on the new Home. A real recording on an iPhone, the
+  silent switch, phone calls and VoiceOver are not tested yet.
+- Other screens were drafted and set aside. They need approval one at a time.

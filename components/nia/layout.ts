@@ -51,7 +51,7 @@ export function place(beat: Beat, trouble: Trouble | null, f: Frame, spokenLengt
     case 'think':
       return {
         nia: seated,
-        table: f.height - (trouble ? f.bottom + problemTable(f) : restingTable(f)),
+        table: f.height - (trouble === 'unsent' ? f.bottom + problemTable(f) : restingTable(f)),
       };
     case 'listen':
       return { nia: seated, table: f.height - f.bottom - (trouble === 'mic' ? problemTable(f) : 170) };
